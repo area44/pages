@@ -159,11 +159,19 @@ export function detectPackageManager(
   explicitInput: PackageManagerInput,
 ): PackageManagerDetectionResult {
   // Prefer devEngines.packageManager when present, fall back to packageManager field.
-  const projectPmRaw =
-    context.packageJson?.devEngines?.packageManager ?? context.packageJson?.packageManager;
+  function readPmField(pkg: typeof context.packageJson): string | undefined {
+    const de = pkg?.devEngines?.packageManager;
+    if (typeof de === "string") {
+      return de;
+    }
+    if (de && typeof de === "object" && de.name) {
+      return de.version ? `${de.name}@${de.version}` : de.name;
+    }
+    return pkg?.packageManager;
+  }
+  const projectPmRaw = readPmField(context.packageJson);
   const rootPmRaw = context.isMonorepoPackage
-    ? (context.workspaceRootPackageJson?.devEngines?.packageManager ??
-      context.workspaceRootPackageJson?.packageManager)
+    ? readPmField(context.workspaceRootPackageJson)
     : undefined;
 
   // Conflict: both devEngines.packageManager and packageManager declared with different values.

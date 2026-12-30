@@ -544,8 +544,9 @@ function detectRuntime(context, explicitRuntime = "auto", explicitNodeVersion = 
 	const projectDevEngines = context.packageJson?.devEngines?.runtime;
 	const rootDevEngines = context.isMonorepoPackage ? context.workspaceRootPackageJson?.devEngines?.runtime : void 0;
 	const devEnginesRuntime = projectDevEngines ?? rootDevEngines;
-	if (devEnginesRuntime === "bun" || devEnginesRuntime === "node") return {
-		runtime: devEnginesRuntime === "bun" ? "bun" : "node",
+	const devEnginesName = typeof devEnginesRuntime === "string" ? devEnginesRuntime : devEnginesRuntime?.name;
+	if (devEnginesName === "bun" || devEnginesName === "node") return {
+		runtime: devEnginesName === "bun" ? "bun" : "node",
 		version: null,
 		source: "devEngines",
 		configFile: "package.json"
@@ -707,8 +708,14 @@ function hasProjectDependencies(context) {
 	return context.packageJson !== null || context.workspaceRootPackageJson !== null;
 }
 function detectPackageManager(context, explicitInput) {
-	const projectPmRaw = context.packageJson?.devEngines?.packageManager ?? context.packageJson?.packageManager;
-	const rootPmRaw = context.isMonorepoPackage ? context.workspaceRootPackageJson?.devEngines?.packageManager ?? context.workspaceRootPackageJson?.packageManager : void 0;
+	function readPmField(pkg) {
+		const de = pkg?.devEngines?.packageManager;
+		if (typeof de === "string") return de;
+		if (de && typeof de === "object" && de.name) return de.version ? `${de.name}@${de.version}` : de.name;
+		return pkg?.packageManager;
+	}
+	const projectPmRaw = readPmField(context.packageJson);
+	const rootPmRaw = context.isMonorepoPackage ? readPmField(context.workspaceRootPackageJson) : void 0;
 	if (explicitInput === "auto" && context.packageJson?.devEngines?.packageManager && context.packageJson?.packageManager && context.packageJson.devEngines.packageManager !== context.packageJson.packageManager) throw new PagesError({
 		code: "PACKAGE_MANAGER_CONFLICT",
 		stage: "package-manager",

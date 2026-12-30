@@ -131,8 +131,12 @@ export function detectRuntime(
     ? context.workspaceRootPackageJson?.devEngines?.runtime
     : undefined;
   const devEnginesRuntime = projectDevEngines ?? rootDevEngines;
-  if (devEnginesRuntime === "bun" || devEnginesRuntime === "node") {
-    const runtime = devEnginesRuntime === "bun" ? "bun" : "node";
+  const devEnginesName =
+    typeof devEnginesRuntime === "string"
+      ? devEnginesRuntime
+      : devEnginesRuntime?.name;
+  if (devEnginesName === "bun" || devEnginesName === "node") {
+    const runtime = devEnginesName === "bun" ? "bun" : "node";
     return { runtime, version: null, source: "devEngines", configFile: "package.json" };
   }
 

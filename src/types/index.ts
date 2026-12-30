@@ -42,7 +42,10 @@ export interface PackageJson {
   peerDependencies?: Record<string, string>;
   engines?: { node?: string };
   volta?: { node?: string };
-  devEngines?: { runtime?: string; packageManager?: string };
+  devEngines?: {
+    runtime?: string | { name?: string; version?: string; onFail?: string };
+    packageManager?: string | { name?: string; version?: string; onFail?: string };
+  };
 }
 
 export interface ProjectContext {
