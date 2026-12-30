@@ -25,8 +25,10 @@ jobs:
 
       - name: Build website
         id: pages
-        uses: area44/pages@main
+        uses: area44/pages@v1
 ```
+
+> **Version pinning.** The quick start above pins the `v1` major tag. For supply-chain security you can instead pin an exact commit SHA (for example `area44/pages@a11b050...`). Replace `v1` with the full 40-character SHA of the release you want to lock to; major tags are maintained on each new major release.
 
 ## Environment variables
 

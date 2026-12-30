@@ -18,12 +18,18 @@ import {
   validateOutputDirectory,
 } from "@/src/pages/output-validation.js";
 
+function hasBuildScript(context: ReturnType<typeof resolveProjectContext>): boolean {
+  const pkg = context.packageJson ?? context.workspaceRootPackageJson;
+  return Boolean(pkg?.scripts?.build?.trim());
+}
+
 function tryDetectPackageManager(
   inputs: ReturnType<typeof parseInputs>,
   context: ReturnType<typeof resolveProjectContext>,
 ): PackageManagerDetectionResult | null {
   const needsPm =
     hasProjectDependencies(context) ||
+    hasBuildScript(context) ||
     inputs.packageManager !== "auto" ||
     inputs.installCommand.toLowerCase() !== "auto";
 
@@ -61,7 +67,9 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
 
   if (phase === "detect") {
     const needsInstall = pmDetection
-      ? inputs.installCommand.toLowerCase() !== "auto" || hasProjectDependencies(context)
+      ? inputs.installCommand.toLowerCase() !== "auto" ||
+        hasProjectDependencies(context) ||
+        Boolean(pmDetection.lockfilePath)
       : false;
 
     const cacheOutputs: Record<string, string> = {};

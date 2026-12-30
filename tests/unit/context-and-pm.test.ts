@@ -123,6 +123,56 @@ describe("detectPackageManager", () => {
     expect(result.lockfilePath).toBe(join(ws, "pnpm-lock.yaml"));
   });
 
+  it("does not conflict when devEngines.packageManager object equals the packageManager field", () => {
+    const ws = makeTempDir();
+    writeJson(join(ws, "package.json"), {
+      name: "site",
+      packageManager: "pnpm@12.21.0",
+      devEngines: {
+        packageManager: { name: "pnpm", version: "12.21.0" },
+      },
+    });
+    writeFileSync(join(ws, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n", "utf8");
+
+    const ctx = resolveProjectContext({ workingDirectory: "." }, { GITHUB_WORKSPACE: ws });
+    const result = detectPackageManager(ctx, "auto");
+    expect(result.packageManager).toBe("pnpm");
+    expect(result.version).toBe("12.21.0");
+  });
+
+  it("does not conflict when devEngines.packageManager string equals the packageManager field", () => {
+    const ws = makeTempDir();
+    writeJson(join(ws, "package.json"), {
+      name: "site",
+      packageManager: "pnpm@12.21.0",
+      devEngines: {
+        packageManager: "pnpm@12.21.0",
+      },
+    });
+    writeFileSync(join(ws, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n", "utf8");
+
+    const ctx = resolveProjectContext({ workingDirectory: "." }, { GITHUB_WORKSPACE: ws });
+    const result = detectPackageManager(ctx, "auto");
+    expect(result.packageManager).toBe("pnpm");
+  });
+
+  it("conflicts when devEngines.packageManager object differs from the packageManager field", () => {
+    const ws = makeTempDir();
+    writeJson(join(ws, "package.json"), {
+      name: "site",
+      packageManager: "pnpm@12.21.0",
+      devEngines: {
+        packageManager: { name: "npm", version: "10.0.0" },
+      },
+    });
+    writeFileSync(join(ws, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n", "utf8");
+
+    const ctx = resolveProjectContext({ workingDirectory: "." }, { GITHUB_WORKSPACE: ws });
+    expect(() => detectPackageManager(ctx, "auto")).toThrowError(
+      /Conflicting packageManager evidence/,
+    );
+  });
+
   it("fails on conflict between packageManager field and lockfile", () => {
     const ws = makeTempDir();
     writeJson(join(ws, "package.json"), { name: "site", packageManager: "pnpm@12.0.0" });

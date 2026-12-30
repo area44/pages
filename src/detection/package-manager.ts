@@ -108,6 +108,21 @@ export function hasProjectDependencies(context: ProjectContext): boolean {
   );
 }
 
+// Normalize devEngines.packageManager (string or { name, version }) into the
+// "<name>@<version>" form used by the packageManager field so equivalent
+// declarations are not reported as a conflict.
+function normalizeDevEnginesPackageManager(
+  value: string | { name?: string; version?: string; onFail?: string } | undefined,
+): string | undefined {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (value && typeof value === "object" && value.name) {
+    return value.version ? `${value.name}@${value.version}` : value.name;
+  }
+  return undefined;
+}
+
 export function detectPackageManager(
   context: ProjectContext,
   explicitInput: PackageManagerInput,
@@ -129,16 +144,21 @@ export function detectPackageManager(
     : undefined;
 
   // Conflict: both devEngines.packageManager and packageManager declared with different values.
+  // devEngines.packageManager may be a string or an object { name, version }; normalize before comparing
+  // so equivalent declarations (e.g. "pnpm@12.21.0" vs { name: "pnpm", version: "12.21.0" }) are not flagged.
+  const devEnginesPm = normalizeDevEnginesPackageManager(
+    context.packageJson?.devEngines?.packageManager,
+  );
   if (
     explicitInput === "auto" &&
-    context.packageJson?.devEngines?.packageManager &&
+    devEnginesPm &&
     context.packageJson?.packageManager &&
-    context.packageJson.devEngines.packageManager !== context.packageJson.packageManager
+    devEnginesPm !== context.packageJson.packageManager
   ) {
     throw new PagesError({
       code: "PACKAGE_MANAGER_CONFLICT",
       stage: "package-manager",
-      message: `Conflicting packageManager evidence: devEngines declares "${context.packageJson.devEngines.packageManager}" but packageManager declares "${context.packageJson.packageManager}".`,
+      message: `Conflicting packageManager evidence: devEngines declares "${devEnginesPm}" but packageManager declares "${context.packageJson.packageManager}".`,
       remediation:
         "Align devEngines.packageManager and packageManager, or explicitly set package-manager input.",
     });

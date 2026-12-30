@@ -689,6 +689,10 @@ function hasProjectDependencies(context) {
 	if (!pkg) return false;
 	return Object.keys(pkg.dependencies ?? {}).length > 0 || Object.keys(pkg.devDependencies ?? {}).length > 0 || Object.keys(pkg.peerDependencies ?? {}).length > 0;
 }
+function normalizeDevEnginesPackageManager(value) {
+	if (typeof value === "string") return value;
+	if (value && typeof value === "object" && value.name) return value.version ? `${value.name}@${value.version}` : value.name;
+}
 function detectPackageManager(context, explicitInput) {
 	function readPmField(pkg) {
 		const de = pkg?.devEngines?.packageManager;
@@ -698,10 +702,11 @@ function detectPackageManager(context, explicitInput) {
 	}
 	const projectPmRaw = readPmField(context.packageJson);
 	const rootPmRaw = context.isMonorepoPackage ? readPmField(context.workspaceRootPackageJson) : void 0;
-	if (explicitInput === "auto" && context.packageJson?.devEngines?.packageManager && context.packageJson?.packageManager && context.packageJson.devEngines.packageManager !== context.packageJson.packageManager) throw new PagesError({
+	const devEnginesPm = normalizeDevEnginesPackageManager(context.packageJson?.devEngines?.packageManager);
+	if (explicitInput === "auto" && devEnginesPm && context.packageJson?.packageManager && devEnginesPm !== context.packageJson.packageManager) throw new PagesError({
 		code: "PACKAGE_MANAGER_CONFLICT",
 		stage: "package-manager",
-		message: `Conflicting packageManager evidence: devEngines declares "${context.packageJson.devEngines.packageManager}" but packageManager declares "${context.packageJson.packageManager}".`,
+		message: `Conflicting packageManager evidence: devEngines declares "${devEnginesPm}" but packageManager declares "${context.packageJson.packageManager}".`,
 		remediation: "Align devEngines.packageManager and packageManager, or explicitly set package-manager input."
 	});
 	let projectPm = null;
@@ -1688,8 +1693,12 @@ function validateOutputDirectory(context, outputDirValue) {
 	};
 }
 // src/index.ts
+function hasBuildScript(context) {
+	const pkg = context.packageJson ?? context.workspaceRootPackageJson;
+	return Boolean(pkg?.scripts?.build?.trim());
+}
 function tryDetectPackageManager(inputs, context) {
-	if (!(hasProjectDependencies(context) || inputs.packageManager !== "auto" || inputs.installCommand.toLowerCase() !== "auto")) return null;
+	if (!(hasProjectDependencies(context) || hasBuildScript(context) || inputs.packageManager !== "auto" || inputs.installCommand.toLowerCase() !== "auto")) return null;
 	return detectPackageManager(context, inputs.packageManager);
 }
 async function main(env = process.env) {
@@ -1703,7 +1712,7 @@ async function main(env = process.env) {
 	if (pmDetection?.warning) logger.warn(pmDetection.warning);
 	const pagesEnv = readPagesEnv(env);
 	if (phase === "detect") {
-		const needsInstall = pmDetection ? inputs.installCommand.toLowerCase() !== "auto" || hasProjectDependencies(context) : false;
+		const needsInstall = pmDetection ? inputs.installCommand.toLowerCase() !== "auto" || hasProjectDependencies(context) || Boolean(pmDetection.lockfilePath) : false;
 		const cacheOutputs = {};
 		if (needsInstall && pmDetection && pmDetection.lockfilePath) {
 			const keys = buildCacheKeys(pmDetection.packageManager, pmDetection.lockfilePath, runtimeDetection.runtime === "node" ? runtimeDetection.version ?? process.versions.node : process.versions.node);
