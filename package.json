@@ -1,13 +1,13 @@
 {
   "name": "@area44/pages",
-  "version": "1.0.0",
+  "version": "0.0.0",
   "description": "Build-only GitHub Composite Action for static websites.",
   "license": "MIT",
   "type": "module",
   "private": true,
-  "packageManager": "pnpm@12.21.0",
+  "packageManager": "pnpm@12.31.0",
   "engines": {
-    "node": ">=20"
+    "node": ">=26"
   },
   "repository": {
     "type": "git",
