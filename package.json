@@ -17,7 +17,6 @@
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --deny-warnings src tests rolldown.config.ts vitest.config.ts",
     "fmt": "oxfmt src tests rolldown.config.ts vitest.config.ts",
-    "fmt:check": "oxfmt --check src tests rolldown.config.ts vitest.config.ts",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
