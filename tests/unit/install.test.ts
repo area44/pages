@@ -71,7 +71,7 @@ describe("resolveInstallPlan", () => {
   });
 
   it("fails when lockfile is missing under immutable install", () => {
-    const ctx = makeProject({ "package.json": JSON.stringify({ packageManager: "pnpm@10.0.0" }) });
+    const ctx = makeProject({ "package.json": JSON.stringify({ packageManager: "pnpm@12.0.0" }) });
     const pm = detectPackageManager(ctx, "auto");
 
     expect(() => resolveInstallPlan(ctx, pm, "auto")).toThrowError(/No lockfile found/);

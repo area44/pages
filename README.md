@@ -2,8 +2,6 @@
 
 A **build-only** GitHub Composite Action that installs dependencies, builds a static website, and validates the resulting output directory.
 
-> **Build-only scope:** `area44/pages` does **not** deploy websites, upload GitHub Pages artifacts, request `pages: write` or `id-token: write` permissions, configure OIDC/environments, or emit a `page_url` output.
-
 ## Quick start
 
 ```yaml
@@ -20,31 +18,31 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
-        uses: actions/checkout@<FULL_COMMIT_SHA>
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Build website
         id: pages
         uses: area44/pages@v1
-        with:
-          node-version: lts/*
-          package-manager: auto
-          install-command: auto
-          build-command: auto
-          output-dir: auto
-
-      - name: Inspect outputs
         env:
-          OUT_DIR: ${{ steps.pages.outputs.output-dir }}
-          PM: ${{ steps.pages.outputs.package-manager }}
-          NODE_VER: ${{ steps.pages.outputs.node-version }}
-          BASE_PATH: ${{ steps.pages.outputs.base-path }}
-        run: |
-          echo "Built $OUT_DIR with $PM on Node $NODE_VER (base path: ${BASE_PATH:-unresolved})"
+          PAGES_BASE: /repo/
+          PAGES_URL: https://owner.github.io
 ```
 
 Pin `area44/pages` (and all third-party actions) to a full commit SHA in security-sensitive workflows.
+
+## Environment variables
+
+The action exposes two environment variables that must be explicitly set by the workflow:
+
+| Variable | Required | Description | Example |
+|---|---|---|---|
+| `PAGES_BASE` | No | Deployment base path for the static site | `/repo/` |
+| `PAGES_URL` | No | Deployment origin or domain | `https://owner.github.io` |
+
+Both values are read from the workflow environment, validated, and propagated to the build process. They are **not** auto-generated or inferred from repository metadata. See [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md) for details.
 
 ## Inputs
 
@@ -57,8 +55,6 @@ Pin `area44/pages` (and all third-party actions) to a full commit SHA in securit
 | `output-dir` | `auto` | `auto` or an explicit directory path validated against workspace boundaries. |
 | `working-directory` | `.` | Project directory relative to `GITHUB_WORKSPACE` (supports monorepo packages). |
 | `cache` | `true` | Enable or disable automatic package-manager store caching (`true` / `false`). |
-| `site-type` | `auto` | `auto`, `project`, or `user` (build-time base-path context only). |
-| `base-path` | `auto` | Explicit base path override (e.g. `/repo/` or `/`) or `auto`. Never edits user config files. |
 
 ## Outputs
 
@@ -67,45 +63,42 @@ Pin `area44/pages` (and all third-party actions) to a full commit SHA in securit
 | `output-dir` | Resolved and validated static output directory relative to `GITHUB_WORKSPACE`. |
 | `package-manager` | Selected package manager (`pnpm`, `npm`, `yarn`, `bun`, or empty string for pure static sites without `package.json`). |
 | `node-version` | Actual Node.js version used to run the build. |
-| `base-path` | Resolved base path when reliably known (empty string otherwise). |
 
-### Build-time environment variables
-
-When reliably resolved, the engine passes and exports:
-
-- `PAGES_BASE_PATH` (e.g. `/my-repo/` for project sites, `/` for user/org sites or custom `CNAME` domains)
-- `PAGES_SITE_TYPE` (`project` or `user`)
-
-These are **build-time hints only**. The action never rewrites framework configuration files.
+There is intentionally no deployment URL, artifact ID, or deployment status output.
 
 ## Supported package managers and install behavior
 
-- **pnpm** (`pnpm-lock.yaml`): `pnpm install --frozen-lockfile`
-- **npm** (`package-lock.json`): `npm ci`
-- **Yarn** (`yarn.lock`): `yarn install --frozen-lockfile` (Classic v1) or `yarn install --immutable` (Berry v2+)
-- **Bun** (`bun.lock`, legacy `bun.lockb`): `bun install --frozen-lockfile`
+| Package manager | Lockfile | Install command |
+|---|---|---|
+| **pnpm** (11+) | `pnpm-lock.yaml` | `pnpm install --frozen-lockfile` |
+| **npm** | `package-lock.json` | `npm ci` |
+| **Yarn** (Classic v1 / Berry v2+) | `yarn.lock` | `yarn install --frozen-lockfile` / `yarn install --immutable` |
+| **Bun** | `bun.lock`, `bun.lockb` | `bun install --frozen-lockfile` |
+| **None** (static) | — | No install |
 
 Detection priority:
+
 1. `packageManager` field in `package.json` (project or workspace root)
-2. Lockfiles in the project directory or ancestor workspace root
+2. Lockfile evidence in the project directory or workspace root
 3. Explicit `package-manager` input (logs a warning when overriding conflicting evidence)
 
-If metadata and lockfiles conflict or multiple lockfiles are present under `auto`, the action fails with an actionable error. It never silently switches package managers.
+If metadata and lockfiles conflict or multiple lockfiles are present under `auto`, the action fails with an actionable error. It never silently switches package managers. Unsupported pnpm versions (below 11) fail clearly.
 
 ## Supported frameworks
 
 | Framework | Detection | Default build | Default output | Notes |
 |---|---|---|---|---|
-| **Vite** | `vite` + `vite.config.*` (or `index.html`) | `vite build` | `dist` (or literal `build.outDir`) | Static output only. |
+| **Vite** | `vite` + `vite.config.*` | `vite build` | `dist` (or literal `build.outDir`) | Static output only. |
 | **Astro** | `astro` + `astro.config.*` | `astro build` | `dist` (or literal `outDir`) | Fails clearly when `output: 'server'`. |
-| **Angular** | `@angular/core` + `angular.json` | `ng build` | Parsed `outputPath` | Fails clearly on SSR / `outputMode: "server"` or ambiguous multi-app configs. |
+| **Angular** | `@angular/core` + `angular.json` | `ng build` | Parsed `outputPath` | Fails clearly on SSR / `outputMode: "server"`. |
 | **SvelteKit** | `@sveltejs/kit` + `svelte.config.*` | `vite build` | `build` (or literal `pages`) | Requires `@sveltejs/adapter-static`; rejects server/auto adapters. |
-| **Nuxt** | `nuxt` + `nuxt.config.*` | `nuxt generate` | `.output/public` | Rejects server Nitro presets (e.g. `node-server`). |
+| **Nuxt** | `nuxt` + `nuxt.config.*` | `nuxt generate` | `.output/public` | Rejects server Nitro presets. |
 | **Next.js** | `next` + `next.config.*` | `next build` | `out` (or literal `distDir`) | Requires `output: 'export'`; rejects SSR and `standalone` mode. |
 | **Plain static** | Single dir (`public`, `site`, `dist`, `build`, `out`, `docs`) with `index.html` | none | detected dir | Ambiguous multiple dirs require explicit `output-dir`. |
 | **Custom** | Explicit `build-command` or `scripts.build` | as configured | explicit or adapter default | Never retried with another command on failure. |
 
 Build resolution order:
+
 1. Explicit `build-command`
 2. `package.json` `scripts.build`
 3. Supported framework adapter default
@@ -120,9 +113,12 @@ Pass `working-directory` to target a package inside a workspace:
 - uses: area44/pages@v1
   with:
     working-directory: apps/web
+  env:
+    PAGES_BASE: /apps/web/
+    PAGES_URL: https://owner.github.io
 ```
 
-The action validates `working-directory` inside `GITHUB_WORKSPACE`, walks upward to the workspace root for `packageManager` and lockfiles, caches the package-manager store using the lockfile hash, and runs install/build inside `apps/web`.
+The action validates `working-directory` inside `GITHUB_WORKSPACE`, walks upward to the workspace root for `packageManager` and lockfiles, caches the package-manager store using the lockfile hash, and runs install/build inside the target directory.
 
 ## Security model
 
@@ -136,8 +132,10 @@ The action validates `working-directory` inside `GITHUB_WORKSPACE`, walks upward
 
 - **Conflicting package manager evidence:** Remove stale lockfiles, align `packageManager`, or pass an explicit `package-manager` input.
 - **Missing lockfile under immutable install:** Commit the lockfile for your package manager, or pass a custom `install-command` explicitly.
+- **Unsupported pnpm version:** area44/pages requires pnpm 11 or newer. Update your `packageManager` field or lockfile.
 - **Unsupported SSR mode:** Configure static output (`output: 'export'` for Next.js, `output: 'static'` for Astro, `@sveltejs/adapter-static` for SvelteKit, static preset for Nuxt, browser-only output for Angular).
 - **Output directory is empty / missing:** Confirm the build writes files to `output-dir` or pass `output-dir` explicitly.
+- **Invalid PAGES_BASE or PAGES_URL:** Ensure `PAGES_BASE` is a URL path starting with `/` (e.g. `/`, `/repo/`) and `PAGES_URL` is a valid `http://` or `https://` URL.
 
 ## Development
 
@@ -149,6 +147,14 @@ pnpm run ci
 Available scripts: `typecheck`, `lint`, `fmt`, `fmt:check`, `test`, `test:unit`, `test:integration`, `build`, `verify:bundle`, `check:scope`, `ci`.
 
 Always rebuild and commit `dist/index.js` whenever `src/` changes.
+
+## Release
+
+This project uses [Release Please](https://github.com/googleapis/release-please) for automated release management. Conventional Commits are required. Release PRs are generated automatically, and GitHub Releases are created when a Release PR is merged. The `v1` major tag is maintained.
+
+## Dependency management
+
+This project uses [Renovate](https://github.com/renovatebot/renovate) for dependency updates, extending the shared `area44/renovate-config`.
 
 ## License
 

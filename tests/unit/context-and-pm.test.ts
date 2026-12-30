@@ -9,6 +9,16 @@ import {
 } from "../../src/detection/package-manager.js";
 import { PagesError } from "../../src/core/errors.js";
 
+function expectPagesError(code: string, fn: () => void): void {
+  try {
+    fn();
+    throw new Error("expected to throw");
+  } catch (error) {
+    expect(error).toBeInstanceOf(PagesError);
+    expect((error as PagesError).code).toBe(code);
+  }
+}
+
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
@@ -101,21 +111,21 @@ describe("detectPackageManager", () => {
     const ws = makeTempDir();
     const appDir = join(ws, "apps", "docs");
     mkdirSync(appDir, { recursive: true });
-    writeJson(join(ws, "package.json"), { name: "mono", packageManager: "pnpm@10.5.0" });
+    writeJson(join(ws, "package.json"), { name: "mono", packageManager: "pnpm@12.21.0" });
     writeFileSync(join(ws, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n", "utf8");
     writeJson(join(appDir, "package.json"), { name: "docs" });
 
     const ctx = resolveProjectContext({ workingDirectory: "apps/docs" }, { GITHUB_WORKSPACE: ws });
     const result = detectPackageManager(ctx, "auto");
     expect(result.packageManager).toBe("pnpm");
-    expect(result.version).toBe("10.5.0");
+    expect(result.version).toBe("12.21.0");
     expect(result.source).toBe("packageManager");
     expect(result.lockfilePath).toBe(join(ws, "pnpm-lock.yaml"));
   });
 
   it("fails on conflict between packageManager field and lockfile", () => {
     const ws = makeTempDir();
-    writeJson(join(ws, "package.json"), { name: "site", packageManager: "pnpm@10.0.0" });
+    writeJson(join(ws, "package.json"), { name: "site", packageManager: "pnpm@12.0.0" });
     writeFileSync(join(ws, "package-lock.json"), "{}", "utf8");
 
     const ctx = resolveProjectContext({ workingDirectory: "." }, { GITHUB_WORKSPACE: ws });
@@ -124,7 +134,7 @@ describe("detectPackageManager", () => {
 
   it("allows explicit override of conflict with a warning", () => {
     const ws = makeTempDir();
-    writeJson(join(ws, "package.json"), { name: "site", packageManager: "pnpm@10.0.0" });
+    writeJson(join(ws, "package.json"), { name: "site", packageManager: "pnpm@12.0.0" });
     writeFileSync(join(ws, "package-lock.json"), "{}", "utf8");
 
     const ctx = resolveProjectContext({ workingDirectory: "." }, { GITHUB_WORKSPACE: ws });
@@ -154,6 +164,15 @@ describe("detectPackageManager", () => {
     expect(() => detectPackageManager(ctx, "auto")).toThrowError(
       /Could not detect package manager/,
     );
+  });
+
+  it("fails on unsupported pnpm versions below 11", () => {
+    const ws = makeTempDir();
+    writeJson(join(ws, "package.json"), { name: "site", packageManager: "pnpm@9.15.0" });
+    writeFileSync(join(ws, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n", "utf8");
+
+    const ctx = resolveProjectContext({ workingDirectory: "." }, { GITHUB_WORKSPACE: ws });
+    expectPagesError("UNSUPPORTED_PNPM_VERSION", () => detectPackageManager(ctx, "auto"));
   });
 
   it("distinguishes Yarn classic vs Berry", () => {

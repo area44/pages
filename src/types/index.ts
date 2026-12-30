@@ -1,8 +1,7 @@
 export type PackageManager = "pnpm" | "npm" | "yarn" | "bun";
 export type PackageManagerInput = "auto" | PackageManager;
-export type SiteType = "project" | "user";
-export type SiteTypeInput = "auto" | SiteType;
-export type ActionPhase = "full" | "prepare" | "cache-path" | "build";
+
+export type ActionPhase = "detect" | "cache-path" | "build";
 
 export type Stage =
   | "inputs"
@@ -13,7 +12,7 @@ export type Stage =
   | "build-resolution"
   | "build"
   | "output-validation"
-  | "base-path"
+  | "environment"
   | "outputs";
 
 export interface ActionInputs {
@@ -24,8 +23,6 @@ export interface ActionInputs {
   outputDir: string;
   workingDirectory: string;
   cache: boolean;
-  siteType: SiteTypeInput;
-  basePath: string;
 }
 
 export interface PackageJson {
@@ -122,20 +119,9 @@ export interface BuildPlan {
   notes: string[];
 }
 
-export interface BasePathResolution {
-  basePath: string | null;
-  siteType: SiteType | null;
-  source: "explicit" | "github-repository" | "custom-domain" | "unresolved";
-  warning: string | null;
-}
-
-export interface OutputValidationResult {
-  resolvedPath: string;
-  relativeToWorkspace: string;
-  relativeToProject: string;
-  fileCount: number;
-  hasIndexHtml: boolean;
-  warnings: string[];
+export interface PagesEnv {
+  base: string | null;
+  url: string | null;
 }
 
 export interface CachePlan {
@@ -147,9 +133,27 @@ export interface CachePlan {
   reason: string;
 }
 
+export interface DetectionOutputs {
+  "package-manager": string;
+  "package-manager-version": string;
+  "build-command": string;
+  "output-dir": string;
+  "should-cache": string;
+  "working-directory": string;
+  "node-version": string;
+}
+
 export interface ActionOutputs {
   "output-dir": string;
   "package-manager": PackageManager | "";
   "node-version": string;
-  "base-path": string;
+}
+
+export interface OutputValidationResult {
+  resolvedPath: string;
+  relativeToWorkspace: string;
+  relativeToProject: string;
+  fileCount: number;
+  hasIndexHtml: boolean;
+  warnings: string[];
 }

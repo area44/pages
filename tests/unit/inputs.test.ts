@@ -13,8 +13,6 @@ describe("parseInputs", () => {
       outputDir: "auto",
       workingDirectory: ".",
       cache: true,
-      siteType: "auto",
-      basePath: "auto",
     });
   });
 
@@ -27,8 +25,6 @@ describe("parseInputs", () => {
       INPUT_OUTPUT_DIR: "docs-dist",
       INPUT_WORKING_DIRECTORY: "apps/web",
       INPUT_CACHE: "false",
-      INPUT_SITE_TYPE: "PROJECT",
-      INPUT_BASE_PATH: "/my-site/",
     });
     expect(inputs).toEqual({
       nodeVersion: "22.12.0",
@@ -38,8 +34,6 @@ describe("parseInputs", () => {
       outputDir: "docs-dist",
       workingDirectory: "apps/web",
       cache: false,
-      siteType: "project",
-      basePath: "/my-site/",
     });
   });
 
@@ -51,17 +45,6 @@ describe("parseInputs", () => {
     expect(() => parseInputs({ INPUT_CACHE: "yes" })).toThrowError(/INVALID_CACHE|Invalid cache/);
   });
 
-  it("rejects invalid site-type", () => {
-    expect(() => parseInputs({ INPUT_SITE_TYPE: "custom-server" })).toThrowError(PagesError);
-  });
-
-  it("rejects unsafe base-path values", () => {
-    expect(() => parseInputs({ INPUT_BASE_PATH: "repo/" })).toThrowError(PagesError);
-    expect(() => parseInputs({ INPUT_BASE_PATH: "/../secret" })).toThrowError(PagesError);
-    expect(() => parseInputs({ INPUT_BASE_PATH: "https://example.com/" })).toThrowError(PagesError);
-    expect(() => parseInputs({ INPUT_BASE_PATH: "/foo\\bar" })).toThrowError(PagesError);
-  });
-
   it("rejects control characters and null bytes", () => {
     expect(() => parseInputs({ INPUT_OUTPUT_DIR: "dist\nrm -rf /" })).toThrowError(PagesError);
     expect(() => parseInputs({ INPUT_BUILD_COMMAND: "build\0evil" })).toThrowError(PagesError);
@@ -69,18 +52,19 @@ describe("parseInputs", () => {
 });
 
 describe("parsePhase", () => {
-  it("defaults to full", () => {
-    expect(parsePhase({})).toBe("full");
-    expect(parsePhase({ ACTION_PHASE: "" })).toBe("full");
+  it("defaults to build", () => {
+    expect(parsePhase({})).toBe("build");
+    expect(parsePhase({ ACTION_PHASE: "" })).toBe("build");
   });
 
   it("accepts documented phases", () => {
-    expect(parsePhase({ ACTION_PHASE: "prepare" })).toBe("prepare");
+    expect(parsePhase({ ACTION_PHASE: "detect" })).toBe("detect");
     expect(parsePhase({ ACTION_PHASE: "cache-path" })).toBe("cache-path");
     expect(parsePhase({ ACTION_PHASE: "build" })).toBe("build");
   });
 
   it("rejects unknown phases", () => {
+    expect(() => parsePhase({ ACTION_PHASE: "prepare" })).toThrowError(PagesError);
     expect(() => parsePhase({ ACTION_PHASE: "deploy" })).toThrowError(PagesError);
   });
 });

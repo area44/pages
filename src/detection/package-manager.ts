@@ -107,6 +107,23 @@ export function hasProjectDependencies(context: ProjectContext): boolean {
   return context.packageJson !== null || context.workspaceRootPackageJson !== null;
 }
 
+const MIN_PNPM_MAJOR = 11;
+
+function assertPnpmVersionSupported(version: string | null): void {
+  if (version === null) {
+    return;
+  }
+  const major = Number.parseInt(version.split(".")[0] ?? "", 10);
+  if (Number.isNaN(major) || major < MIN_PNPM_MAJOR) {
+    throw new PagesError({
+      code: "UNSUPPORTED_PNPM_VERSION",
+      stage: "package-manager",
+      message: `pnpm version "${version}" is not supported. area44/pages requires pnpm ${MIN_PNPM_MAJOR} or newer.`,
+      remediation: `Update the packageManager field or lockfile to pnpm@${MIN_PNPM_MAJOR} or newer, or explicitly set package-manager to a supported value.`,
+    });
+  }
+}
+
 export function detectPackageManager(
   context: ProjectContext,
   explicitInput: PackageManagerInput,
@@ -144,6 +161,9 @@ export function detectPackageManager(
     source: PackageManagerDetectionResult["source"],
     warning: string | null,
   ): PackageManagerDetectionResult => {
+    if (pm === "pnpm") {
+      assertPnpmVersionSupported(version);
+    }
     const chosenLockfile = selectLockfileForPm(lockfiles, pm);
     const yarnGeneration =
       pm === "yarn"

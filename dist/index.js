@@ -33,14 +33,8 @@ const VALID_PACKAGE_MANAGERS = /* @__PURE__ */ new Set([
 	"yarn",
 	"bun"
 ]);
-const VALID_SITE_TYPES = /* @__PURE__ */ new Set([
-	"auto",
-	"project",
-	"user"
-]);
 const VALID_PHASES = /* @__PURE__ */ new Set([
-	"full",
-	"prepare",
+	"detect",
 	"cache-path",
 	"build"
 ]);
@@ -57,8 +51,8 @@ function rejectControlCharacters(value, field) {
 	});
 }
 function parsePhase(env = process.env) {
-	const raw = (env.ACTION_PHASE ?? "full").trim();
-	if (raw === "") return "full";
+	const raw = (env.ACTION_PHASE ?? "build").trim();
+	if (raw === "") return "build";
 	if (!VALID_PHASES.has(raw)) throw new PagesError({
 		code: "INVALID_PHASE",
 		stage: "inputs",
@@ -75,8 +69,6 @@ function parseInputs(env = process.env) {
 	const outputDir = readRawInput(env, "output-dir") || "auto";
 	const workingDirectory = readRawInput(env, "working-directory") || ".";
 	const cacheRaw = (readRawInput(env, "cache") || "true").toLowerCase();
-	const siteTypeRaw = (readRawInput(env, "site-type") || "auto").toLowerCase();
-	const basePath = readRawInput(env, "base-path") || "auto";
 	rejectControlCharacters(nodeVersion, "node-version");
 	rejectControlCharacters(packageManagerRaw, "package-manager");
 	rejectControlCharacters(installCommand, "install-command");
@@ -84,8 +76,6 @@ function parseInputs(env = process.env) {
 	rejectControlCharacters(outputDir, "output-dir");
 	rejectControlCharacters(workingDirectory, "working-directory");
 	rejectControlCharacters(cacheRaw, "cache");
-	rejectControlCharacters(siteTypeRaw, "site-type");
-	rejectControlCharacters(basePath, "base-path");
 	if (!VALID_PACKAGE_MANAGERS.has(packageManagerRaw)) throw new PagesError({
 		code: "INVALID_PACKAGE_MANAGER",
 		stage: "inputs",
@@ -101,26 +91,6 @@ function parseInputs(env = process.env) {
 		message: `Invalid cache input "${cacheRaw}".`,
 		remediation: "Set cache to \"true\" or \"false\"."
 	});
-	if (!VALID_SITE_TYPES.has(siteTypeRaw)) throw new PagesError({
-		code: "INVALID_SITE_TYPE",
-		stage: "inputs",
-		message: `Invalid site-type input "${siteTypeRaw}".`,
-		remediation: "Set site-type to one of: auto, project, user."
-	});
-	if (basePath.toLowerCase() !== "auto") {
-		if (!basePath.startsWith("/")) throw new PagesError({
-			code: "INVALID_BASE_PATH",
-			stage: "inputs",
-			message: `Invalid base-path "${basePath}". Explicit base paths must start with "/".`,
-			remediation: "Use \"auto\" or a path starting with \"/\", such as \"/\" or \"/repo/\"."
-		});
-		if (basePath.includes("..") || basePath.includes("://") || basePath.includes("\\")) throw new PagesError({
-			code: "INVALID_BASE_PATH",
-			stage: "inputs",
-			message: `Invalid base-path "${basePath}". Base path must not contain "..", backslashes, or a URL scheme.`,
-			remediation: "Provide a clean URL path prefix such as \"/\" or \"/my-repo/\"."
-		});
-	}
 	return {
 		nodeVersion,
 		packageManager: packageManagerRaw,
@@ -128,9 +98,7 @@ function parseInputs(env = process.env) {
 		buildCommand,
 		outputDir,
 		workingDirectory,
-		cache,
-		siteType: siteTypeRaw,
-		basePath
+		cache
 	};
 }
 // src/core/logger.ts
@@ -228,6 +196,60 @@ function exportEnv(vars, env = process.env) {
 		content += formatOutputEntry(name, value);
 	}
 	appendFileSync(envFile, content, "utf8");
+}
+// src/core/env.ts
+const ENV_BASE = "PAGES_BASE";
+const ENV_URL = "PAGES_URL";
+function normalizeBasePath(raw) {
+	const trimmed = raw.trim();
+	if (trimmed === "" || trimmed === "/") return "/";
+	const withLeading = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+	return withLeading.endsWith("/") ? withLeading : `${withLeading}/`;
+}
+function isValidBasePath(value) {
+	if (!value.startsWith("/")) return false;
+	if (value.includes("..") || value.includes("\\") || value.includes("://")) return false;
+	return true;
+}
+function isValidUrl(value) {
+	try {
+		const url = new URL(value);
+		return url.protocol === "http:" || url.protocol === "https:";
+	} catch {
+		return false;
+	}
+}
+function readPagesEnv(env = process.env) {
+	const baseRaw = env[ENV_BASE];
+	const urlRaw = env[ENV_URL];
+	const base = baseRaw === void 0 || baseRaw === "" ? null : normalizeBasePath(baseRaw);
+	const url = urlRaw === void 0 || urlRaw === "" ? null : urlRaw.trim();
+	if (base !== null && !isValidBasePath(base)) throw new PagesError({
+		code: "INVALID_PAGES_BASE",
+		stage: "environment",
+		message: `Invalid ${ENV_BASE} "${base}". Must be a URL path starting with "/", such as "/" or "/repo/".`,
+		remediation: `Set ${ENV_BASE} to a clean URL path prefix (e.g. "/", "/my-repo/").`
+	});
+	if (url !== null && !isValidUrl(url)) throw new PagesError({
+		code: "INVALID_PAGES_URL",
+		stage: "environment",
+		message: `Invalid ${ENV_URL} "${url}". Must be a valid http:// or https:// URL.`,
+		remediation: `Set ${ENV_URL} to a valid origin (e.g. "https://owner.github.io").`
+	});
+	return {
+		base,
+		url
+	};
+}
+function buildPagesEnv(env) {
+	const vars = {};
+	if (env.base !== null) vars[ENV_BASE] = env.base;
+	if (env.url !== null) vars[ENV_URL] = env.url;
+	return vars;
+}
+function exportPagesEnv(env, targetEnv = process.env) {
+	const vars = buildPagesEnv(env);
+	if (Object.keys(vars).length > 0) exportEnv(vars, targetEnv);
 }
 // src/core/paths.ts
 function assertNoNullByte(value, label, stage) {
@@ -474,6 +496,17 @@ function selectLockfileForPm(evidence, pm) {
 function hasProjectDependencies(context) {
 	return context.packageJson !== null || context.workspaceRootPackageJson !== null;
 }
+const MIN_PNPM_MAJOR = 11;
+function assertPnpmVersionSupported(version) {
+	if (version === null) return;
+	const major = Number.parseInt(version.split(".")[0] ?? "", 10);
+	if (Number.isNaN(major) || major < MIN_PNPM_MAJOR) throw new PagesError({
+		code: "UNSUPPORTED_PNPM_VERSION",
+		stage: "package-manager",
+		message: `pnpm version "${version}" is not supported. area44/pages requires pnpm ${MIN_PNPM_MAJOR} or newer.`,
+		remediation: `Update the packageManager field or lockfile to pnpm@${MIN_PNPM_MAJOR} or newer, or explicitly set package-manager to a supported value.`
+	});
+}
 function detectPackageManager(context, explicitInput) {
 	const projectPmRaw = context.packageJson?.packageManager;
 	const rootPmRaw = context.isMonorepoPackage ? context.workspaceRootPackageJson?.packageManager : void 0;
@@ -492,6 +525,7 @@ function detectPackageManager(context, explicitInput) {
 	const lockfilePms = [...new Set(lockfiles.map((l) => l.packageManager))];
 	const lockfileSummary = lockfiles.map((l) => `${l.fileName} (${l.location})`).join(", ");
 	const buildResult = (pm, version, source, warning) => {
+		if (pm === "pnpm") assertPnpmVersionSupported(version);
 		const chosenLockfile = selectLockfileForPm(lockfiles, pm);
 		const yarnGeneration = pm === "yarn" ? detectYarnGeneration(context.projectDir, context.workspaceRoot, version) : null;
 		return {
@@ -1312,101 +1346,6 @@ async function runInstall(plan, logger, env = process.env) {
 		logger.endGroup();
 	}
 }
-// src/pages/base-path.ts
-function normalizeBasePath(raw) {
-	const trimmed = raw.trim();
-	if (trimmed === "" || trimmed === "/") return "/";
-	const withLeading = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
-	return withLeading.endsWith("/") ? withLeading : `${withLeading}/`;
-}
-function hasCustomDomainCname(context) {
-	const candidates = [
-		join(context.projectDir, "CNAME"),
-		join(context.projectDir, "public", "CNAME"),
-		join(context.workspaceRoot, "CNAME")
-	];
-	for (const filePath of candidates) {
-		if (!existsSync(filePath)) continue;
-		try {
-			const content = readFileSync(filePath, "utf8").trim();
-			if (content.length > 0 && !content.includes("\n")) return true;
-		} catch {}
-	}
-	return false;
-}
-function parseGitHubRepository(raw) {
-	if (!raw) return null;
-	const trimmed = raw.trim();
-	const match = /^([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)$/.exec(trimmed);
-	if (!match) return null;
-	return {
-		owner: match[1],
-		repo: match[2]
-	};
-}
-function isUserOrOrgSiteRepo(owner, repo) {
-	return repo.toLowerCase() === `${owner.toLowerCase()}.github.io`;
-}
-function resolveBasePath(inputs, context, env = process.env) {
-	const explicitSiteType = inputs.siteType === "auto" ? null : inputs.siteType;
-	if (inputs.basePath.toLowerCase() !== "auto") {
-		const normalized = normalizeBasePath(inputs.basePath);
-		let siteType = explicitSiteType;
-		if (!siteType) {
-			const parsed = parseGitHubRepository(env.GITHUB_REPOSITORY);
-			if (parsed) siteType = isUserOrOrgSiteRepo(parsed.owner, parsed.repo) ? "user" : "project";
-		}
-		return {
-			basePath: normalized,
-			siteType,
-			source: "explicit",
-			warning: null
-		};
-	}
-	if (hasCustomDomainCname(context)) return {
-		basePath: "/",
-		siteType: explicitSiteType ?? "project",
-		source: "custom-domain",
-		warning: null
-	};
-	if (explicitSiteType === "user") return {
-		basePath: "/",
-		siteType: "user",
-		source: "github-repository",
-		warning: null
-	};
-	const parsed = parseGitHubRepository(env.GITHUB_REPOSITORY);
-	if (!parsed) return {
-		basePath: null,
-		siteType: explicitSiteType,
-		source: "unresolved",
-		warning: explicitSiteType === "project" ? "site-type is \"project\" but GITHUB_REPOSITORY is unavailable; base-path remains unresolved." : null
-	};
-	if (explicitSiteType === "project") return {
-		basePath: normalizeBasePath(`/${parsed.repo}/`),
-		siteType: "project",
-		source: "github-repository",
-		warning: null
-	};
-	if (isUserOrOrgSiteRepo(parsed.owner, parsed.repo)) return {
-		basePath: "/",
-		siteType: "user",
-		source: "github-repository",
-		warning: null
-	};
-	return {
-		basePath: normalizeBasePath(`/${parsed.repo}/`),
-		siteType: "project",
-		source: "github-repository",
-		warning: null
-	};
-}
-function buildBasePathEnv(resolution) {
-	const vars = {};
-	if (resolution.basePath !== null) vars.PAGES_BASE_PATH = resolution.basePath;
-	if (resolution.siteType !== null) vars.PAGES_SITE_TYPE = resolution.siteType;
-	return vars;
-}
 // src/pages/cache.ts
 function hashLockfile(lockfilePath) {
 	const content = readFileSync(lockfilePath);
@@ -1670,26 +1609,25 @@ async function main(env = process.env) {
 	const context = resolveProjectContext(inputs, env);
 	const pmDetection = tryDetectPackageManager(inputs, context);
 	if (pmDetection?.warning) logger.warn(pmDetection.warning);
-	const basePathResolution = resolveBasePath(inputs, context, env);
-	if (basePathResolution.warning) logger.warn(basePathResolution.warning);
-	const actualNodeVersion = process.versions.node;
-	if (phase === "prepare") {
-		const cachePlan = createCachePlan(inputs.cache, pmDetection, actualNodeVersion);
+	const pagesEnv = readPagesEnv(env);
+	if (phase === "detect") {
+		const cachePlan = createCachePlan(inputs.cache, pmDetection);
+		const buildCommand = inputs.buildCommand.toLowerCase() !== "auto" ? inputs.buildCommand : "(resolved at build time)";
+		const outputDir = inputs.outputDir.toLowerCase() !== "auto" ? inputs.outputDir : "(resolved at build time)";
 		setOutputs({
 			"package-manager": pmDetection?.packageManager ?? "",
 			"package-manager-version": pmDetection?.version ?? "",
-			"lockfile-path": pmDetection?.lockfilePath ?? "",
+			"build-command": buildCommand,
+			"output-dir": outputDir,
 			"should-cache": cachePlan.shouldCache ? "true" : "false",
-			"workspace-root": context.workspaceRoot,
-			"project-dir": context.projectDir,
-			"node-version": actualNodeVersion,
-			"base-path": basePathResolution.basePath ?? ""
+			"working-directory": context.relativeWorkingDirectory,
+			"node-version": process.versions.node
 		}, env);
-		logger.info(`Prepared context: working-directory="${context.relativeWorkingDirectory}", package-manager="${pmDetection?.packageManager ?? "none"}", node="${actualNodeVersion}"`);
+		logger.info(`Detected: working-directory="${context.relativeWorkingDirectory}", package-manager="${pmDetection?.packageManager ?? "none"}", node="${process.versions.node}"`);
 		return;
 	}
 	if (phase === "cache-path") {
-		const cachePlan = createCachePlan(inputs.cache, pmDetection, actualNodeVersion);
+		const cachePlan = createCachePlan(inputs.cache, pmDetection);
 		if (!cachePlan.shouldCache || !pmDetection) {
 			logger.info(cachePlan.reason);
 			setOutputs({
@@ -1717,33 +1655,21 @@ async function main(env = process.env) {
 		}, env);
 		return;
 	}
-	const basePathEnv = buildBasePathEnv(basePathResolution);
-	const childEnv = {
-		...env,
-		...basePathEnv
-	};
+	exportPagesEnv(pagesEnv, env);
 	const installIsAuto = inputs.installCommand.toLowerCase() === "auto";
 	const preResolvedBuildPlan = installIsAuto ? resolveBuildPlan(context, pmDetection?.packageManager ?? null, inputs.buildCommand, inputs.outputDir) : null;
 	if (pmDetection) {
-		if (!installIsAuto || hasProjectDependencies(context)) await runInstall(resolveInstallPlan(context, pmDetection, inputs.installCommand), logger, childEnv);
+		if (!installIsAuto || hasProjectDependencies(context)) await runInstall(resolveInstallPlan(context, pmDetection, inputs.installCommand), logger, env);
 	}
 	const buildPlan = preResolvedBuildPlan ?? resolveBuildPlan(context, pmDetection?.packageManager ?? null, inputs.buildCommand, inputs.outputDir);
-	await runBuild(buildPlan, logger, childEnv);
+	await runBuild(buildPlan, logger, env);
 	const validation = validateOutputDirectory(context, resolveExpectedOutputDir(inputs.outputDir, buildPlan));
 	for (const warning of validation.warnings) logger.warn(warning);
 	logger.info(`Validated static output "${validation.relativeToWorkspace}" (${validation.fileCount} files).`);
-	if (Object.keys(basePathEnv).length > 0) exportEnv(basePathEnv, env);
-	const outputs = {
+	setOutputs({
 		"output-dir": validation.relativeToWorkspace,
 		"package-manager": pmDetection?.packageManager ?? "",
-		"node-version": actualNodeVersion,
-		"base-path": basePathResolution.basePath ?? ""
-	};
-	setOutputs({
-		"output-dir": outputs["output-dir"],
-		"package-manager": outputs["package-manager"],
-		"node-version": outputs["node-version"],
-		"base-path": outputs["base-path"]
+		"node-version": process.versions.node
 	}, env);
 }
 if ((() => {

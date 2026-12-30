@@ -4,13 +4,13 @@ import type { ActionOutputs, PackageManagerDetectionResult } from "./types/index
 import { isPagesError } from "./core/errors.js";
 import { parseInputs, parsePhase } from "./core/inputs.js";
 import { createLogger } from "./core/logger.js";
-import { exportEnv, setOutputs } from "./core/outputs.js";
+import { setOutputs } from "./core/outputs.js";
+import { readPagesEnv, exportPagesEnv } from "./core/env.js";
 import { resolveProjectContext } from "./project/context.js";
 import { detectPackageManager, hasProjectDependencies } from "./detection/package-manager.js";
 import { resolveBuildPlan, runBuild } from "./detection/build.js";
 import { resolveInstallPlan } from "./install/commands.js";
 import { runInstall } from "./install/installer.js";
-import { buildBasePathEnv, resolveBasePath } from "./pages/base-path.js";
 import { createCachePlan, resolvePackageManagerCachePath } from "./pages/cache.js";
 import { resolveExpectedOutputDir, validateOutputDirectory } from "./pages/output-validation.js";
 
@@ -40,38 +40,37 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
     logger.warn(pmDetection.warning);
   }
 
-  const basePathResolution = resolveBasePath(inputs, context, env);
-  if (basePathResolution.warning) {
-    logger.warn(basePathResolution.warning);
-  }
+  const pagesEnv = readPagesEnv(env);
 
-  const actualNodeVersion = process.versions.node;
+  if (phase === "detect") {
+    const cachePlan = createCachePlan(inputs.cache, pmDetection);
+    const buildCommand =
+      inputs.buildCommand.toLowerCase() !== "auto"
+        ? inputs.buildCommand
+        : "(resolved at build time)";
+    const outputDir =
+      inputs.outputDir.toLowerCase() !== "auto" ? inputs.outputDir : "(resolved at build time)";
 
-  if (phase === "prepare") {
-    const cachePlan = createCachePlan(inputs.cache, pmDetection, actualNodeVersion);
-    // Validate install & build plans early in prepare? Wait: avoid failing before deps are installed
-    // only for checks that need node_modules (none of our static checks need node_modules!).
     setOutputs(
       {
         "package-manager": pmDetection?.packageManager ?? "",
         "package-manager-version": pmDetection?.version ?? "",
-        "lockfile-path": pmDetection?.lockfilePath ?? "",
+        "build-command": buildCommand,
+        "output-dir": outputDir,
         "should-cache": cachePlan.shouldCache ? "true" : "false",
-        "workspace-root": context.workspaceRoot,
-        "project-dir": context.projectDir,
-        "node-version": actualNodeVersion,
-        "base-path": basePathResolution.basePath ?? "",
+        "working-directory": context.relativeWorkingDirectory,
+        "node-version": process.versions.node,
       },
       env,
     );
     logger.info(
-      `Prepared context: working-directory="${context.relativeWorkingDirectory}", package-manager="${pmDetection?.packageManager ?? "none"}", node="${actualNodeVersion}"`,
+      `Detected: working-directory="${context.relativeWorkingDirectory}", package-manager="${pmDetection?.packageManager ?? "none"}", node="${process.versions.node}"`,
     );
     return;
   }
 
   if (phase === "cache-path") {
-    const cachePlan = createCachePlan(inputs.cache, pmDetection, actualNodeVersion);
+    const cachePlan = createCachePlan(inputs.cache, pmDetection);
     if (!cachePlan.shouldCache || !pmDetection) {
       logger.info(cachePlan.reason);
       setOutputs({ "cache-path": "", "cache-key": "", "cache-restore-keys": "" }, env);
@@ -97,9 +96,8 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
     return;
   }
 
-  // "build" or "full" phase: validate strategy -> install -> build -> validate -> outputs.
-  const basePathEnv = buildBasePathEnv(basePathResolution);
-  const childEnv: NodeJS.ProcessEnv = { ...env, ...basePathEnv };
+  // "build" phase: validate environment, install, build, validate output.
+  exportPagesEnv(pagesEnv, env);
 
   const installIsAuto = inputs.installCommand.toLowerCase() === "auto";
   const preResolvedBuildPlan = installIsAuto
@@ -115,7 +113,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
     const shouldInstall = !installIsAuto || hasProjectDependencies(context);
     if (shouldInstall) {
       const installPlan = resolveInstallPlan(context, pmDetection, inputs.installCommand);
-      await runInstall(installPlan, logger, childEnv);
+      await runInstall(installPlan, logger, env);
     }
   }
 
@@ -127,7 +125,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
       inputs.buildCommand,
       inputs.outputDir,
     );
-  await runBuild(buildPlan, logger, childEnv);
+  await runBuild(buildPlan, logger, env);
 
   const expectedOutputDir = resolveExpectedOutputDir(inputs.outputDir, buildPlan);
   const validation = validateOutputDirectory(context, expectedOutputDir);
@@ -140,26 +138,13 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
     `Validated static output "${validation.relativeToWorkspace}" (${validation.fileCount} files).`,
   );
 
-  if (Object.keys(basePathEnv).length > 0) {
-    exportEnv(basePathEnv, env);
-  }
-
   const outputs: ActionOutputs = {
     "output-dir": validation.relativeToWorkspace,
     "package-manager": pmDetection?.packageManager ?? "",
-    "node-version": actualNodeVersion,
-    "base-path": basePathResolution.basePath ?? "",
+    "node-version": process.versions.node,
   };
 
-  setOutputs(
-    {
-      "output-dir": outputs["output-dir"],
-      "package-manager": outputs["package-manager"],
-      "node-version": outputs["node-version"],
-      "base-path": outputs["base-path"],
-    },
-    env,
-  );
+  setOutputs(outputs as unknown as Record<string, string>, env);
 }
 
 const isDirectExecution = (() => {

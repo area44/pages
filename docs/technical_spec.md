@@ -21,10 +21,10 @@ The project may understand Project Pages and User/Organization Pages base-path c
 
 ## 2. Goals
 
-- Minimal consumer configuration.
+- Minimal consumer configuration: two environment variables (`PAGES_BASE`, `PAGES_URL`).
 - Explicit overrides for non-standard projects.
-- Support pnpm, npm, Yarn and Bun.
-- Support monorepos.
+- Support pnpm 11+, npm, Yarn, and Bun.
+- Support monorepos via `working-directory`.
 - Safe, deterministic dependency installation where lockfiles permit.
 - Reliable output validation and actionable errors.
 - Small and reviewable implementation with framework adapters.
@@ -34,58 +34,63 @@ The project may understand Project Pages and User/Organization Pages base-path c
 
 - Running SSR/server applications.
 - Hosting backend services.
-- Mutating framework config automatically.
+- Mutating framework configuration automatically.
 - Guessing commands after a build failure.
-- Managing DNS, custom domains or GitHub Pages settings.
+- Managing DNS, custom domains, or GitHub Pages settings.
 - Deploying or uploading build output.
+- Automatic inference of environment values.
 
-## 4. Proposed action inputs
+## 4. Public interface
 
-| Input | Default | Description |
+### Environment variables
+
+| Variable | Required | Description |
 |---|---|---|
-| `node-version` | `lts/*` | Node version used for the project build; allow exact versions |
+| `PAGES_BASE` | No | Deployment base path (e.g. `/repo/`). Validated as a URL path. |
+| `PAGES_URL` | No | Deployment origin (e.g. `https://owner.github.io`). Validated as an HTTP(S) URL. |
+
+No other environment variables are part of the public interface.
+
+### Action inputs
+
+| Input | Default | Accepted values |
+|---|---|---|
+| `node-version` | `lts/*` | Node version selector supported by setup tooling |
 | `package-manager` | `auto` | `auto`, `pnpm`, `npm`, `yarn`, `bun` |
-| `install-command` | `auto` | `auto`, supported shorthand or custom command |
+| `install-command` | `auto` | `auto`, `pnpm install`, `npm ci`, `yarn install`, `bun install`, custom command |
 | `build-command` | `auto` | `auto` or custom command |
-| `output-dir` | `auto` | Expected output directory |
-| `working-directory` | `.` | Project directory, including monorepo package directory |
-| `cache` | `true` | Enable/disable package-manager cache |
-| `site-type` | `auto` | `auto`, `project`, `user`; used only for base-path context |
-| `base-path` | `auto` | Explicit base path override |
+| `output-dir` | `auto` | `auto` or path subject to workspace boundary validation |
+| `working-directory` | `.` | Project directory relative to workspace |
+| `cache` | `true` | `true`, `false` |
 
-Do not add deployment-related inputs.
-
-### Install shorthand
-
-- `pnpm install`: immutable/frozen pnpm install.
-- `npm ci`: `npm ci`.
-- `yarn install`: immutable install appropriate to the detected Yarn generation.
-- `bun install`: frozen Bun install.
-
-Custom commands must be treated as user-supplied shell commands and executed with clear documentation of the trust implications. Do not interpolate untrusted values into shell source.
-
-## 5. Outputs
+### Action outputs
 
 | Output | Description |
 |---|---|
 | `output-dir` | Resolved and validated output directory |
 | `package-manager` | Package manager selected |
 | `node-version` | Actual Node version |
-| `base-path` | Resolved base path when reliable |
 
-No `page_url`, deployment ID or artifact ID output.
+No `page_url`, deployment ID, or artifact ID output.
 
-## 6. Detection and execution
+## 5. Detection and execution
 
-### 6.1 Project context
+### 5.1 Execution pipeline
+
+```text
+Detect → Resolve Environment → Setup Runtime → Install → Build → Validate Output
+```
+
+Stages 1–2 run in the `detect` phase of the bundled engine. Stage 3 runs in Composite Action YAML steps. Stages 4–6 run in the `build` phase.
+
+### 5.2 Project context
 
 - Resolve `working-directory` against `GITHUB_WORKSPACE`.
-- Reject missing directory and unsafe path resolution.
+- Reject missing directory, path traversal, and symlink escape outside workspace.
 - Read package metadata from the selected project.
 - For monorepos, locate workspace root and lockfile without changing the selected package working directory.
-- Do not silently select among multiple candidate packages.
 
-### 6.2 Package manager
+### 5.3 Package manager
 
 Priority:
 
@@ -93,74 +98,85 @@ Priority:
 2. Lockfile evidence.
 3. Explicit user input.
 
-Explicit input may resolve ambiguity. If metadata and lockfile contradict each other, fail with a diagnostic unless the user has explicitly overridden the detection and the override is documented as intentional.
+Explicit input may resolve ambiguity. If metadata and lockfiles conflict, fail with a diagnostic unless the user explicitly overrides.
 
-Recognize:
+Recognized lockfiles:
 
 - pnpm: `pnpm-lock.yaml`
 - npm: `package-lock.json`
 - Yarn: `yarn.lock`
-- Bun: `bun.lock`
+- Bun: `bun.lock`, `bun.lockb`
 
 Do not infer package manager solely from globally installed binaries.
 
-### 6.3 Install
+### 5.4 pnpm version
+
+Only pnpm 11 and newer is supported. Unsupported pnpm versions fail with `UNSUPPORTED_PNPM_VERSION` and a clear remediation message.
+
+### 5.5 Install
 
 - Use frozen/immutable lockfile behavior by default.
 - Never update lockfiles automatically.
-- Respect package-manager version metadata where practical.
-- Cache package-manager download/store data, not arbitrary `node_modules` by default.
+- pnpm: `pnpm install --frozen-lockfile`
+- npm: `npm ci`
+- Yarn Classic: `yarn install --frozen-lockfile`
+- Yarn Berry: `yarn install --immutable`
+- Bun: `bun install --frozen-lockfile`
 - Custom install command takes precedence over automatic command selection.
-- A failed install is a hard failure; do not silently switch package managers.
+- A failed install is a hard failure; no fallback package manager.
 
-### 6.4 Build command
+### 5.6 Build command
 
 Resolution order:
 
 1. Explicit `build-command`.
 2. `scripts.build` in package.json.
 3. Recognized framework adapter with a documented default.
-4. Static project with no build step only when a valid static source/output arrangement is explicitly identifiable.
+4. Plain static project with no build step (only when output is unambiguous).
 5. Otherwise fail with a clear instruction to set `build-command` and/or `output-dir`.
 
 Do not retry a failed command using another strategy.
 
-### 6.5 Framework support
+### 5.7 Framework support
 
-Initial adapter targets:
+| Framework | Requirements | Default build | Default output |
+|---|---|---|---|
+| Vite | `vite` dep + `vite.config.*` | `vite build` | `dist` (or literal `outDir`) |
+| Astro | `astro` dep + `astro.config.*` | `astro build` | `dist` (or literal `outDir`) |
+| Angular | `@angular/core` + `angular.json` | `ng build` | Parsed `outputPath` |
+| SvelteKit | `@sveltejs/kit` + `@sveltejs/adapter-static` | `vite build` | `build` (or literal `pages`) |
+| Nuxt | `nuxt` dep + `nuxt.config.*` | `nuxt generate` | `.output/public` |
+| Next.js | `next` dep + `output: 'export'` | `next build` | `out` (or literal `distDir`) |
+| Plain static | Single dir with `index.html` | none | detected dir |
+| Custom | Explicit `build-command` or `scripts.build` | as configured | explicit or default |
 
-- Vite
-- Astro
-- Angular
-- SvelteKit with static adapter
-- Nuxt static generation
-- Next.js static export
-- Plain HTML/CSS/JavaScript
-- Custom build
+SSR and server-dependent modes are unsupported.
 
-Support is conditional on producing static files. SSR and server-dependent modes are unsupported. Framework detection must not claim compatibility merely because a package is installed; inspect configuration or require explicit inputs where needed.
+## 6. Environment validation
 
-### 6.6 Output validation
+### `PAGES_BASE`
 
-- Resolve output path relative to the project working directory unless explicitly documented otherwise.
+- Must start with `/`.
+- Must not contain `..`, `\`, or `://`.
+- Normalized to end with `/` (except `/` itself).
+- Error code: `INVALID_PAGES_BASE`.
+
+### `PAGES_URL`
+
+- Must be a parseable URL.
+- Protocol must be `http:` or `https:`.
+- Error code: `INVALID_PAGES_URL`.
+
+Neither variable is auto-generated or inferred. Missing values are treated as unset (not an error).
+
+## 7. Output validation
+
+- Resolve output path relative to the project working directory.
 - Require it to exist and be a directory.
 - Require at least one publishable file.
-- Reject repository root, `.git`, and unsafe locations.
-- Resolve symlinks and prevent escape outside the permitted project/workspace boundary.
-- Do not delete or rewrite output.
-- `index.html` absence may be a warning rather than universal failure, because some valid static outputs have non-root entry conventions.
-
-## 7. Pages base-path context
-
-The action is build-only but may help the build produce correct asset URLs.
-
-- Project site commonly uses `/<repository>/`.
-- User/organization site commonly uses `/`.
-- A custom domain commonly uses `/`.
-- Explicit `base-path` overrides detection.
-- Do not silently edit Vite/Astro/Next/etc. configuration.
-- Expose documented environment variables such as `PAGES_BASE_PATH` and `PAGES_SITE_TYPE` only when values can be resolved reliably.
-- If reliable repository/site context is unavailable, require explicit input or leave the value unresolved rather than guessing.
+- Reject repository root, `.git`, `node_modules`, and unsafe locations.
+- Resolve symlinks and prevent escape outside the workspace boundary.
+- `index.html` absence is a warning, not a failure.
 
 ## 8. Runtime and stack
 
@@ -169,8 +185,7 @@ The action is build-only but may help the build produce correct asset URLs.
 - Rolldown for bundling.
 - Oxlint and Oxfmt.
 - Vitest.
-- Node selector defaults to `lts/*`, subject to support in the chosen setup tooling. Consumers may pin a specific Node version.
-- Keep action-engine runtime requirements compatible with the selected GitHub-hosted runner and setup mechanism.
+- Node selector defaults to `lts/*`.
 
 ## 9. Security
 
@@ -181,48 +196,51 @@ The action is build-only but may help the build produce correct asset URLs.
 - Validate all paths and symlinks.
 - Never dump environment variables or secrets.
 - Frozen installs.
-- Dependency review, Dependabot and CodeQL where applicable.
-- Treat package scripts and build output as untrusted.
-- Document that running a repository's package scripts executes project-controlled code.
+- Secret redaction in logs and child process output.
 
 ## 10. Caching
 
-- Enabled by default.
-- Key cache by package manager, lockfile hash and relevant runtime version.
-- Account for monorepo lockfile location.
-- Cache package-manager store/cache.
-- Allow `cache: false`.
+- Enabled by default (`cache: true`).
+- Key cache by package manager, lockfile hash, and Node.js major version.
+- Cache package-manager store/cache directory.
+- Allow `cache: false` opt-out.
 - Cache must not affect correctness.
 
-## 11. CI and release
+## 11. Release
 
-CI:
+- Release Please with Conventional Commits.
+- `.release-please-manifest.json` manifest.
+- Automated Release PR generation.
+- GitHub Release generated when Release PR is merged.
+- Version tags and `v1` major tag synchronization.
+- Minimal GitHub permissions (`contents: write`, `pull-requests: write`).
 
-- Typecheck
-- Oxlint
-- Oxfmt check
-- Vitest unit tests
-- Integration tests
-- Bundle build
-- Verify committed `dist/index.js` matches source
-- Dependency/security checks
+## 12. Dependencies
 
-Release:
+- Renovate with `github>area44/renovate-config`.
+- Dependabot removed.
 
-- SemVer tags.
-- GitHub Release and changelog.
-- Update major tag (`v1`) to latest compatible v1 release.
-- Do not rewrite immutable version tags.
-- Require CI success before release.
+## 13. CI
 
-## 12. Acceptance criteria
+- TypeScript type checking.
+- Oxlint.
+- Oxfmt check.
+- Vitest unit and integration tests.
+- Build and bundle generation.
+- Committed `dist/index.js` synchronization check.
+- Scope and security checks.
+- Composite Action smoke tests against fixtures.
+
+## 14. Acceptance criteria
 
 - One action invocation can build a conventional Vite project with sensible defaults.
 - Build-only mode is the only mode.
-- All four package managers are supported.
+- pnpm 11+, npm, Yarn, and Bun are supported.
+- Static projects work without unnecessary runtime setup.
 - Monorepo working directory is supported.
 - Ambiguous/conflicting detection fails clearly.
 - Output validation blocks unsafe paths.
-- No deployment code, permissions, upload or URL output exists.
+- No deployment code, permissions, upload, or URL output exists.
+- Only `PAGES_BASE` and `PAGES_URL` are public environment variables.
 - Tests and docs cover supported and unsupported cases.
 - `dist/index.js` is committed and synchronized.
