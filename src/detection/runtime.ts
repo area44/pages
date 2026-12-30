@@ -132,9 +132,7 @@ export function detectRuntime(
     : undefined;
   const devEnginesRuntime = projectDevEngines ?? rootDevEngines;
   const devEnginesName =
-    typeof devEnginesRuntime === "string"
-      ? devEnginesRuntime
-      : devEnginesRuntime?.name;
+    typeof devEnginesRuntime === "string" ? devEnginesRuntime : devEnginesRuntime?.name;
   if (devEnginesName === "bun" || devEnginesName === "node") {
     const runtime = devEnginesName === "bun" ? "bun" : "node";
     return { runtime, version: null, source: "devEngines", configFile: "package.json" };

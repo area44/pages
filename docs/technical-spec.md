@@ -49,35 +49,35 @@ The project may understand Project Pages and User/Organization Pages base-path c
 
 ### Environment variables
 
-| Variable | Required | Description |
-|---|---|---|
-| `PAGES_BASE` | No | Deployment base path (e.g. `/repo/`). Validated as a URL path. |
-| `PAGES_URL` | No | Deployment origin (e.g. `https://owner.github.io`). Validated as an HTTP(S) URL. |
+| Variable     | Required | Description                                                                      |
+| ------------ | -------- | -------------------------------------------------------------------------------- |
+| `PAGES_BASE` | No       | Deployment base path (e.g. `/repo/`). Validated as a URL path.                   |
+| `PAGES_URL`  | No       | Deployment origin (e.g. `https://owner.github.io`). Validated as an HTTP(S) URL. |
 
 No other environment variables are part of the public interface.
 
 ### Action inputs
 
-| Input | Default | Accepted values |
-|---|---|---|
-| `node-version` | `auto` | `auto`, or explicit Node.js version selector |
-| `runtime` | `auto` | `auto`, `node`, `bun` |
-| `package-manager` | `auto` | `auto`, `pnpm`, `npm`, `yarn`, `bun` |
-| `install-command` | `auto` | `auto`, `pnpm install`, `npm ci`, `yarn install`, `bun install`, custom command |
-| `build-command` | `auto` | `auto` or custom command |
-| `output-dir` | `auto` | `auto` or path subject to workspace boundary validation |
-| `working-directory` | `.` | Project directory relative to workspace |
-| `cache` | `true` | `true`, `false` |
+| Input               | Default | Accepted values                                                                 |
+| ------------------- | ------- | ------------------------------------------------------------------------------- |
+| `node-version`      | `auto`  | `auto`, or explicit Node.js version selector                                    |
+| `runtime`           | `auto`  | `auto`, `node`, `bun`                                                           |
+| `package-manager`   | `auto`  | `auto`, `pnpm`, `npm`, `yarn`, `bun`                                            |
+| `install-command`   | `auto`  | `auto`, `pnpm install`, `npm ci`, `yarn install`, `bun install`, custom command |
+| `build-command`     | `auto`  | `auto` or custom command                                                        |
+| `output-dir`        | `auto`  | `auto` or path subject to workspace boundary validation                         |
+| `working-directory` | `.`     | Project directory relative to workspace                                         |
+| `cache`             | `true`  | `true`, `false`                                                                 |
 
 ### Action outputs
 
-| Output | Description |
-|---|---|
-| `output-dir` | Resolved and validated output directory |
-| `package-manager` | Package manager selected |
-| `node-version` | Actual Node version |
-| `runtime` | Detected runtime (`node` or `bun`) |
-| `runtime-version` | Detected runtime version |
+| Output            | Description                             |
+| ----------------- | --------------------------------------- |
+| `output-dir`      | Resolved and validated output directory |
+| `package-manager` | Package manager selected                |
+| `node-version`    | Actual Node version                     |
+| `runtime`         | Detected runtime (`node` or `bun`)      |
+| `runtime-version` | Detected runtime version                |
 
 No `page_url`, deployment ID, or artifact ID output.
 

@@ -93,6 +93,7 @@ tests/
 ## Error model
 
 Typed errors (`PagesError`) with:
+
 - stable error code,
 - stage,
 - safe human-readable message,

@@ -35,7 +35,7 @@ jobs:
         run: pnpm lint
 
       - name: Format check
-        run: pnpm fmt:check
+        run: pnpm exec oxfmt --check
 
       - name: Verify bundle matches committed dist/index.js
         run: pnpm verify:bundle

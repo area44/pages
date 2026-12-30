@@ -10,11 +10,11 @@
 
 **Examples:**
 
-| Value | Normalized | Notes |
-|---|---|---|
-| `/` | `/` | User/organization site or custom domain |
-| `/repo/` | `/repo/` | Project site |
-| `/my-repo` | `/my-repo/` | Trailing slash added automatically |
+| Value      | Normalized  | Notes                                   |
+| ---------- | ----------- | --------------------------------------- |
+| `/`        | `/`         | User/organization site or custom domain |
+| `/repo/`   | `/repo/`    | Project site                            |
+| `/my-repo` | `/my-repo/` | Trailing slash added automatically      |
 
 **Validation:** Rejected if it does not start with `/`, or if it contains `..`, `\`, or `://`.
 
@@ -26,9 +26,9 @@
 
 **Examples:**
 
-| Value | Notes |
-|---|---|
-| `https://owner.github.io` | User/organization site |
+| Value                           | Notes                       |
+| ------------------------------- | --------------------------- |
+| `https://owner.github.io`       | User/organization site      |
 | `https://owner.github.io/repo/` | Project site with base path |
 
 **Validation:** Rejected if it is not a parseable URL or if the protocol is not `http:` or `https:`.

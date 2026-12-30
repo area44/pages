@@ -30,35 +30,35 @@ jobs:
 
 ## Environment variables
 
-| Variable | Required | Description | Example |
-|---|---|---|---|
-| `PAGES_BASE` | No | Deployment base path | `/repo/` |
-| `PAGES_URL` | No | Deployment origin or domain | `https://owner.github.io` |
+| Variable     | Required | Description                 | Example                   |
+| ------------ | -------- | --------------------------- | ------------------------- |
+| `PAGES_BASE` | No       | Deployment base path        | `/repo/`                  |
+| `PAGES_URL`  | No       | Deployment origin or domain | `https://owner.github.io` |
 
 Both values are read from the workflow environment, validated, and propagated to the build process. They are **not** auto-generated or inferred. See [`docs/environment.md`](docs/environment.md) for details.
 
 ## Inputs
 
-| Input | Default | Accepted values |
-|---|---|---|
-| `node-version` | `auto` | `auto`, or explicit Node.js version |
-| `runtime` | `auto` | `auto`, `node`, `bun` |
-| `package-manager` | `auto` | `auto`, `pnpm`, `npm`, `yarn`, `bun` |
-| `install-command` | `auto` | `auto`, `pnpm install`, `npm ci`, `yarn install`, `bun install`, custom command |
-| `build-command` | `auto` | `auto` or custom command |
-| `output-dir` | `auto` | `auto` or explicit path validated against workspace boundaries |
-| `working-directory` | `.` | Project directory relative to `GITHUB_WORKSPACE` |
-| `cache` | `true` | `true`, `false` |
+| Input               | Default | Accepted values                                                                 |
+| ------------------- | ------- | ------------------------------------------------------------------------------- |
+| `node-version`      | `auto`  | `auto`, or explicit Node.js version                                             |
+| `runtime`           | `auto`  | `auto`, `node`, `bun`                                                           |
+| `package-manager`   | `auto`  | `auto`, `pnpm`, `npm`, `yarn`, `bun`                                            |
+| `install-command`   | `auto`  | `auto`, `pnpm install`, `npm ci`, `yarn install`, `bun install`, custom command |
+| `build-command`     | `auto`  | `auto` or custom command                                                        |
+| `output-dir`        | `auto`  | `auto` or explicit path validated against workspace boundaries                  |
+| `working-directory` | `.`     | Project directory relative to `GITHUB_WORKSPACE`                                |
+| `cache`             | `true`  | `true`, `false`                                                                 |
 
 ## Outputs
 
-| Output | Description |
-|---|---|
-| `output-dir` | Resolved and validated static output directory |
-| `package-manager` | Selected package manager |
-| `node-version` | Actual Node.js version used |
-| `runtime` | Detected runtime (`node` or `bun`) |
-| `runtime-version` | Detected runtime version |
+| Output            | Description                                    |
+| ----------------- | ---------------------------------------------- |
+| `output-dir`      | Resolved and validated static output directory |
+| `package-manager` | Selected package manager                       |
+| `node-version`    | Actual Node.js version used                    |
+| `runtime`         | Detected runtime (`node` or `bun`)             |
+| `runtime-version` | Detected runtime version                       |
 
 No deployment URL, artifact ID, or deployment status output.
 
