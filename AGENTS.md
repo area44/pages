@@ -57,6 +57,7 @@ If instructions conflict, stop and explain the conflict. Do not silently broaden
 ## Definition of done
 
 A change is complete only when:
+
 - Behavior matches the specification.
 - Tests cover success and failure paths.
 - Documentation is updated.

@@ -25,10 +25,8 @@ jobs:
 
       - name: Build website
         id: pages
-        uses: area44/pages@v1
+        uses: area44/pages@main
 ```
-
-Pin `area44/pages` (and all third-party actions) to a full commit SHA in security-sensitive workflows.
 
 ## Environment variables
 
@@ -70,8 +68,6 @@ No deployment URL, artifact ID, or deployment status output.
 pnpm install --frozen-lockfile
 pnpm run ci
 ```
-
-Always rebuild and commit `dist/index.js` whenever `src/` changes.
 
 ## License
 
