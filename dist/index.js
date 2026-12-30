@@ -33,11 +33,12 @@ const VALID_PACKAGE_MANAGERS = /* @__PURE__ */ new Set([
 	"yarn",
 	"bun"
 ]);
-const VALID_PHASES = /* @__PURE__ */ new Set([
-	"detect",
-	"cache-path",
-	"build"
+const VALID_RUNTIMES = /* @__PURE__ */ new Set([
+	"auto",
+	"node",
+	"bun"
 ]);
+const VALID_PHASES = /* @__PURE__ */ new Set(["detect", "build"]);
 function readRawInput(env, name) {
 	const value = env[`INPUT_${name.toUpperCase().replaceAll("-", "_")}`];
 	return value === void 0 ? "" : value.trim();
@@ -62,14 +63,17 @@ function parsePhase(env = process.env) {
 	return raw;
 }
 function parseInputs(env = process.env) {
-	const nodeVersion = readRawInput(env, "node-version") || "lts/*";
+	const nodeVersionRaw = readRawInput(env, "node-version");
+	const nodeVersion = nodeVersionRaw === "" || nodeVersionRaw === "auto" ? null : nodeVersionRaw;
+	const runtimeRaw = (readRawInput(env, "runtime") || "auto").toLowerCase();
 	const packageManagerRaw = (readRawInput(env, "package-manager") || "auto").toLowerCase();
 	const installCommand = readRawInput(env, "install-command") || "auto";
 	const buildCommand = readRawInput(env, "build-command") || "auto";
 	const outputDir = readRawInput(env, "output-dir") || "auto";
 	const workingDirectory = readRawInput(env, "working-directory") || ".";
 	const cacheRaw = (readRawInput(env, "cache") || "true").toLowerCase();
-	rejectControlCharacters(nodeVersion, "node-version");
+	rejectControlCharacters(nodeVersionRaw ?? "", "node-version");
+	rejectControlCharacters(runtimeRaw, "runtime");
 	rejectControlCharacters(packageManagerRaw, "package-manager");
 	rejectControlCharacters(installCommand, "install-command");
 	rejectControlCharacters(buildCommand, "build-command");
@@ -82,6 +86,12 @@ function parseInputs(env = process.env) {
 		message: `Invalid package-manager input "${packageManagerRaw}".`,
 		remediation: "Set package-manager to one of: auto, pnpm, npm, yarn, bun."
 	});
+	if (!VALID_RUNTIMES.has(runtimeRaw)) throw new PagesError({
+		code: "INVALID_RUNTIME",
+		stage: "inputs",
+		message: `Invalid runtime input "${runtimeRaw}".`,
+		remediation: "Set runtime to one of: auto, node, bun."
+	});
 	let cache;
 	if (cacheRaw === "true") cache = true;
 	else if (cacheRaw === "false") cache = false;
@@ -93,6 +103,7 @@ function parseInputs(env = process.env) {
 	});
 	return {
 		nodeVersion,
+		runtime: runtimeRaw,
 		packageManager: packageManagerRaw,
 		installCommand,
 		buildCommand,
@@ -297,7 +308,7 @@ function containsPathSegment(targetPath, boundaryDir, segment) {
 	if (rel.startsWith("..") || isAbsolute(rel)) return false;
 	return rel.split(sep).includes(segment);
 }
-// src/project/workspace.ts
+// src/detection/workspace.ts
 const LOCKFILE_CANDIDATES = [
 	{
 		fileName: "pnpm-lock.yaml",
@@ -313,10 +324,6 @@ const LOCKFILE_CANDIDATES = [
 	},
 	{
 		fileName: "bun.lock",
-		packageManager: "bun"
-	},
-	{
-		fileName: "bun.lockb",
 		packageManager: "bun"
 	}
 ];
@@ -384,7 +391,7 @@ function findLockfiles(projectDir, workspaceRoot) {
 	}
 	return evidence;
 }
-// src/project/context.ts
+// src/detection/project.ts
 function resolveProjectContext(inputs, env = process.env) {
 	const rawWorkspace = env.GITHUB_WORKSPACE || process.cwd();
 	const workspaceRoot = resolveSafeRealPath(resolve(rawWorkspace), "context", "Workspace root");
@@ -439,7 +446,163 @@ function resolveProjectContext(inputs, env = process.env) {
 		configFiles
 	};
 }
+// src/detection/runtime.ts
+const DEFAULT_NODE_VERSION = "lts/*";
+const MIN_NODE_MAJOR = 26;
+const MIN_BUN_MAJOR$1 = 1;
+function parseVersion(version) {
+	const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(version.trim());
+	if (!match) return null;
+	return {
+		major: Number.parseInt(match[1], 10),
+		minor: Number.parseInt(match[2], 10),
+		patch: Number.parseInt(match[3], 10)
+	};
+}
+function validateNodeVersion(version, configFile) {
+	const parsed = parseVersion(version);
+	if (!parsed) throw new PagesError({
+		code: "INVALID_NODE_VERSION",
+		stage: "runtime",
+		message: `Invalid Node.js version "${version}"${configFile ? ` in ${configFile}` : ""}.`,
+		remediation: "Specify a valid Node.js version (e.g. 26, 26.0.0, or lts/*)."
+	});
+	if (parsed.major < MIN_NODE_MAJOR) throw new PagesError({
+		code: "NODE_VERSION_TOO_OLD",
+		stage: "runtime",
+		message: `Node.js version "${version}"${configFile ? ` in ${configFile}` : ""} is too old. area44/pages requires Node.js ${MIN_NODE_MAJOR} or newer.`,
+		remediation: `Update the Node.js version to ${MIN_NODE_MAJOR} or newer.`
+	});
+}
+function validateBunVersion$1(version, configFile) {
+	const parsed = parseVersion(version);
+	if (!parsed) throw new PagesError({
+		code: "INVALID_BUN_VERSION",
+		stage: "runtime",
+		message: `Invalid Bun version "${version}"${configFile ? ` in ${configFile}` : ""}.`,
+		remediation: "Specify a valid Bun version (e.g. 1, 1.0.0)."
+	});
+	if (parsed.major < MIN_BUN_MAJOR$1) throw new PagesError({
+		code: "BUN_VERSION_TOO_OLD",
+		stage: "runtime",
+		message: `Bun version "${version}"${configFile ? ` in ${configFile}` : ""} is too old. area44/pages requires Bun ${MIN_BUN_MAJOR$1} or newer.`,
+		remediation: `Update the Bun version to ${MIN_BUN_MAJOR$1} or newer.`
+	});
+}
+function readNvmrc(projectDir) {
+	const path = join(projectDir, ".nvmrc");
+	if (!existsSync(path)) return null;
+	try {
+		const content = readFileSync(path, "utf8").trim();
+		return content.length > 0 ? content : null;
+	} catch {
+		return null;
+	}
+}
+function readNodeVersionFile(projectDir) {
+	const path = join(projectDir, ".node-version");
+	if (!existsSync(path)) return null;
+	try {
+		const content = readFileSync(path, "utf8").trim();
+		return content.length > 0 ? content : null;
+	} catch {
+		return null;
+	}
+}
+function readToolVersions(projectDir) {
+	const path = join(projectDir, ".tool-versions");
+	if (!existsSync(path)) return null;
+	try {
+		const nodeLine = readFileSync(path, "utf8").split(/\r?\n/).find((line) => line.trim().startsWith("nodejs "));
+		if (!nodeLine) return null;
+		return nodeLine.trim().split(/\s+/)[1] || null;
+	} catch {
+		return null;
+	}
+}
+function detectRuntime(context, explicitInput) {
+	const nvmrc = readNvmrc(context.projectDir);
+	if (nvmrc) {
+		validateNodeVersion(nvmrc, ".nvmrc");
+		return {
+			runtime: "node",
+			version: nvmrc,
+			source: "nvmrc",
+			configFile: ".nvmrc"
+		};
+	}
+	const nodeVersionFile = readNodeVersionFile(context.projectDir);
+	if (nodeVersionFile) {
+		validateNodeVersion(nodeVersionFile, ".node-version");
+		return {
+			runtime: "node",
+			version: nodeVersionFile,
+			source: "node-version",
+			configFile: ".node-version"
+		};
+	}
+	const toolVersions = readToolVersions(context.projectDir);
+	if (toolVersions) {
+		validateNodeVersion(toolVersions, ".tool-versions");
+		return {
+			runtime: "node",
+			version: toolVersions,
+			source: "tool-versions",
+			configFile: ".tool-versions"
+		};
+	}
+	const voltaNode = context.packageJson?.volta?.node;
+	if (voltaNode) {
+		validateNodeVersion(voltaNode, "package.json (volta.node)");
+		return {
+			runtime: "node",
+			version: voltaNode,
+			source: "volta",
+			configFile: "package.json"
+		};
+	}
+	const enginesNode = context.packageJson?.engines?.node;
+	if (enginesNode) {
+		const exactMatch = /^(\d+(?:\.\d+)?(?:\.\d+)?)$/.exec(enginesNode.trim());
+		if (exactMatch) {
+			validateNodeVersion(exactMatch[1], "package.json (engines.node)");
+			return {
+				runtime: "node",
+				version: exactMatch[1],
+				source: "engines",
+				configFile: "package.json"
+			};
+		}
+		throw new PagesError({
+			code: "RUNTIME_VERSION_AMBIGUOUS",
+			stage: "runtime",
+			message: `engines.node declares a version range "${enginesNode}" in package.json. Cannot determine exact Node.js version.`,
+			remediation: "Set the node-version input explicitly, or use an exact version in engines.node."
+		});
+	}
+	if (explicitInput && explicitInput !== "auto") {
+		const runtime = explicitInput.startsWith("bun-") || explicitInput === "bun" ? "bun" : "node";
+		const version = runtime === "bun" ? explicitInput.replace(/^bun-?/, "") : explicitInput;
+		if (runtime === "bun") validateBunVersion$1(version ?? "1", null);
+		else validateNodeVersion(version, null);
+		return {
+			runtime,
+			version: version ?? null,
+			source: "explicit",
+			configFile: null
+		};
+	}
+	return {
+		runtime: "node",
+		version: DEFAULT_NODE_VERSION,
+		source: "default",
+		configFile: null
+	};
+}
 // src/detection/package-manager.ts
+const MIN_PNPM_MAJOR = 12;
+const MIN_YARN_MAJOR = 2;
+const MIN_BUN_MAJOR = 1;
 const SUPPORTED_PMS = /* @__PURE__ */ new Set([
 	"pnpm",
 	"npm",
@@ -453,7 +616,7 @@ function parsePackageManagerField(raw) {
 		code: "INVALID_PACKAGE_MANAGER_FIELD",
 		stage: "package-manager",
 		message: `Invalid packageManager field "${trimmed}" in package.json.`,
-		remediation: "Use the format \"<name>@<version>\", such as \"pnpm@9.15.0\" or \"npm@10.9.0\"."
+		remediation: "Use the format \"<name>@<version>\", such as \"pnpm@12.0.0\" or \"npm@10.9.0\"."
 	});
 	const name = match[1].toLowerCase();
 	const version = match[2];
@@ -468,6 +631,36 @@ function parsePackageManagerField(raw) {
 		version,
 		raw: trimmed
 	};
+}
+function validatePnpmVersion(version) {
+	if (version === null) return;
+	const major = Number.parseInt(version.split(".")[0] ?? "", 10);
+	if (Number.isNaN(major) || major < MIN_PNPM_MAJOR) throw new PagesError({
+		code: "UNSUPPORTED_PNPM_VERSION",
+		stage: "package-manager",
+		message: `pnpm version "${version}" is not supported. area44/pages requires pnpm ${MIN_PNPM_MAJOR} or newer.`,
+		remediation: `Update the packageManager field or lockfile to pnpm@${MIN_PNPM_MAJOR} or newer, or explicitly set package-manager to a supported value.`
+	});
+}
+function validateYarnVersion(version) {
+	if (version === null) return;
+	const major = Number.parseInt(version.split(".")[0] ?? "", 10);
+	if (Number.isNaN(major) || major < MIN_YARN_MAJOR) throw new PagesError({
+		code: "UNSUPPORTED_YARN_VERSION",
+		stage: "package-manager",
+		message: `Yarn version "${version}" is not supported. area44/pages requires Yarn ${MIN_YARN_MAJOR} or newer (Berry).`,
+		remediation: `Update the packageManager field or lockfile to Yarn@${MIN_YARN_MAJOR} or newer, or explicitly set package-manager to a supported value.`
+	});
+}
+function validateBunVersion(version) {
+	if (version === null) return;
+	const major = Number.parseInt(version.split(".")[0] ?? "", 10);
+	if (Number.isNaN(major) || major < MIN_BUN_MAJOR) throw new PagesError({
+		code: "UNSUPPORTED_BUN_VERSION",
+		stage: "package-manager",
+		message: `Bun version "${version}" is not supported. area44/pages requires Bun ${MIN_BUN_MAJOR} or newer.`,
+		remediation: `Update the packageManager field or lockfile to Bun@${MIN_BUN_MAJOR} or newer, or explicitly set package-manager to a supported value.`
+	});
 }
 function detectYarnGeneration(projectDir, workspaceRoot, yarnVersion) {
 	if (yarnVersion) {
@@ -491,21 +684,10 @@ function selectLockfileForPm(evidence, pm) {
 	if (matching.length === 0) return null;
 	const projectLevel = matching.find((entry) => entry.location === "project");
 	if (projectLevel) return projectLevel;
-	return matching.find((entry) => entry.fileName === "bun.lock") ?? matching[0];
+	return matching[0];
 }
 function hasProjectDependencies(context) {
 	return context.packageJson !== null || context.workspaceRootPackageJson !== null;
-}
-const MIN_PNPM_MAJOR = 11;
-function assertPnpmVersionSupported(version) {
-	if (version === null) return;
-	const major = Number.parseInt(version.split(".")[0] ?? "", 10);
-	if (Number.isNaN(major) || major < MIN_PNPM_MAJOR) throw new PagesError({
-		code: "UNSUPPORTED_PNPM_VERSION",
-		stage: "package-manager",
-		message: `pnpm version "${version}" is not supported. area44/pages requires pnpm ${MIN_PNPM_MAJOR} or newer.`,
-		remediation: `Update the packageManager field or lockfile to pnpm@${MIN_PNPM_MAJOR} or newer, or explicitly set package-manager to a supported value.`
-	});
 }
 function detectPackageManager(context, explicitInput) {
 	const projectPmRaw = context.packageJson?.packageManager;
@@ -525,7 +707,9 @@ function detectPackageManager(context, explicitInput) {
 	const lockfilePms = [...new Set(lockfiles.map((l) => l.packageManager))];
 	const lockfileSummary = lockfiles.map((l) => `${l.fileName} (${l.location})`).join(", ");
 	const buildResult = (pm, version, source, warning) => {
-		if (pm === "pnpm") assertPnpmVersionSupported(version);
+		if (pm === "pnpm") validatePnpmVersion(version);
+		else if (pm === "yarn") validateYarnVersion(version);
+		else if (pm === "bun") validateBunVersion(version);
 		const chosenLockfile = selectLockfileForPm(lockfiles, pm);
 		const yarnGeneration = pm === "yarn" ? detectYarnGeneration(context.projectDir, context.workspaceRoot, version) : null;
 		return {
@@ -652,6 +836,132 @@ async function runCommandOrThrow(options) {
 		});
 	}
 	return result;
+}
+// src/pages/cache.ts
+function hashLockfile(lockfilePath) {
+	const content = readFileSync(lockfilePath);
+	return createHash("sha256").update(content).digest("hex");
+}
+function buildCacheKeys(pm, lockfilePath, nodeVersion = process.versions.node, platform = process.platform, arch = process.arch) {
+	const nodeMajor = nodeVersion.replace(/^v/, "").split(".")[0] || "unknown";
+	const lockHash = hashLockfile(lockfilePath);
+	const prefix = `area44-pages-${platform}-${arch}-${pm}-node${nodeMajor}`;
+	return {
+		key: `${prefix}-${lockHash}`,
+		restoreKeys: [`${prefix}-`, `area44-pages-${platform}-${arch}-${pm}-`]
+	};
+}
+// src/installation/dependencies.ts
+const INSTALL_SHORTHANDS = /* @__PURE__ */ new Map([
+	["pnpm install", "pnpm"],
+	["npm ci", "npm"],
+	["yarn install", "yarn"],
+	["bun install", "bun"]
+]);
+function resolveInstallShorthand(command) {
+	return INSTALL_SHORTHANDS.get(command.trim().replace(/\s+/g, " ")) ?? null;
+}
+function buildImmutableArgs(pm, yarnGeneration) {
+	switch (pm) {
+		case "pnpm": return {
+			executable: "pnpm",
+			args: ["install", "--frozen-lockfile"],
+			display: "pnpm install --frozen-lockfile"
+		};
+		case "npm": return {
+			executable: "npm",
+			args: ["ci"],
+			display: "npm ci"
+		};
+		case "yarn":
+			if (yarnGeneration === "berry") return {
+				executable: "yarn",
+				args: ["install", "--immutable"],
+				display: "yarn install --immutable"
+			};
+			return {
+				executable: "yarn",
+				args: ["install", "--frozen-lockfile"],
+				display: "yarn install --frozen-lockfile"
+			};
+		case "bun": return {
+			executable: "bun",
+			args: ["install", "--frozen-lockfile"],
+			display: "bun install --frozen-lockfile"
+		};
+	}
+}
+function resolveInstallPlan(context, detection, installCommandInput) {
+	const normalized = installCommandInput.trim();
+	const cwd = context.projectDir;
+	if (normalized.toLowerCase() !== "auto") {
+		const shorthandPm = resolveInstallShorthand(normalized);
+		if (shorthandPm === null) return {
+			mode: "custom",
+			packageManager: detection.packageManager,
+			displayCommand: normalized,
+			shellCommand: normalized,
+			cwd,
+			usesImmutableFlag: false
+		};
+		if (shorthandPm !== detection.packageManager) throw new PagesError({
+			code: "INSTALL_SHORTHAND_MISMATCH",
+			stage: "install",
+			message: `install-command "${normalized}" targets ${shorthandPm}, but detected package manager is ${detection.packageManager}.`,
+			remediation: `Use the matching install shorthand for ${detection.packageManager}, set package-manager: ${shorthandPm}, or leave install-command as "auto".`
+		});
+		if (!detection.lockfilePath) throw new PagesError({
+			code: "LOCKFILE_MISSING",
+			stage: "install",
+			message: `Immutable install "${normalized}" requires a lockfile for ${shorthandPm}, but none was found in the project or workspace root.`,
+			remediation: `Commit a lockfile for ${shorthandPm} or provide an explicit custom install-command if lockfile-free install is intended.`
+		});
+		const immutable = buildImmutableArgs(shorthandPm, detection.yarnGeneration);
+		return {
+			mode: "shorthand",
+			packageManager: shorthandPm,
+			displayCommand: immutable.display,
+			executable: immutable.executable,
+			args: immutable.args,
+			cwd,
+			usesImmutableFlag: true
+		};
+	}
+	if (!detection.lockfilePath) throw new PagesError({
+		code: "LOCKFILE_MISSING",
+		stage: "install",
+		message: `No lockfile found for ${detection.packageManager}; refusing to run a non-reproducible install automatically.`,
+		remediation: `Commit the lockfile for ${detection.packageManager}, or explicitly provide a custom install-command.`
+	});
+	const immutable = buildImmutableArgs(detection.packageManager, detection.yarnGeneration);
+	return {
+		mode: "auto",
+		packageManager: detection.packageManager,
+		displayCommand: immutable.display,
+		executable: immutable.executable,
+		args: immutable.args,
+		cwd,
+		usesImmutableFlag: true
+	};
+}
+// src/install/installer.ts
+async function runInstall(plan, logger, env = process.env) {
+	logger.group(`Installing dependencies (${plan.packageManager})`);
+	try {
+		if (plan.mode === "custom") logger.info("Running custom install-command in shell. Custom commands execute repository/workflow-supplied shell code.");
+		else logger.info(`Running: ${plan.displayCommand}`);
+		await runCommandOrThrow({
+			cwd: plan.cwd,
+			env,
+			stage: "install",
+			displayCommand: plan.displayCommand,
+			...plan.executable !== void 0 ? { executable: plan.executable } : {},
+			...plan.args !== void 0 ? { args: plan.args } : {},
+			...plan.shellCommand !== void 0 ? { shellCommand: plan.shellCommand } : {}
+		});
+	} finally {
+		logger.endGroup();
+	}
 }
 // src/adapters/custom.ts
 function createCustomMatch(reason) {
@@ -1057,7 +1367,7 @@ function detectPrimaryFramework(context) {
 	}
 	return best;
 }
-// src/detection/build.ts
+// src/build/command.ts
 function buildScriptInvocation(pm, scriptName) {
 	switch (pm) {
 		case "pnpm": return {
@@ -1081,6 +1391,11 @@ function buildScriptInvocation(pm, scriptName) {
 			display: `bun run ${scriptName}`
 		};
 	}
+	throw new PagesError({
+		code: "INTERNAL_COMMAND_SPEC",
+		stage: "build-resolution",
+		message: `Unknown package manager "${pm}".`
+	});
 }
 function buildExecInvocation(pm, commandLine) {
 	const parts = commandLine.trim().split(/\s+/);
@@ -1110,6 +1425,11 @@ function buildExecInvocation(pm, commandLine) {
 			display: `bunx ${parts.join(" ")}`
 		};
 	}
+	throw new PagesError({
+		code: "INTERNAL_COMMAND_SPEC",
+		stage: "build-resolution",
+		message: `Unknown package manager "${pm}".`
+	});
 }
 function throwIfUnsupportedFramework(framework) {
 	if (!framework || framework.supported) return;
@@ -1232,229 +1552,6 @@ async function runBuild(plan, logger, env = process.env) {
 		});
 	} finally {
 		logger.endGroup();
-	}
-}
-// src/install/commands.ts
-const INSTALL_SHORTHANDS = /* @__PURE__ */ new Map([
-	["pnpm install", "pnpm"],
-	["npm ci", "npm"],
-	["yarn install", "yarn"],
-	["bun install", "bun"]
-]);
-function resolveInstallShorthand(command) {
-	return INSTALL_SHORTHANDS.get(command.trim().replace(/\s+/g, " ")) ?? null;
-}
-function buildImmutableArgs(pm, yarnGeneration) {
-	switch (pm) {
-		case "pnpm": return {
-			executable: "pnpm",
-			args: ["install", "--frozen-lockfile"],
-			display: "pnpm install --frozen-lockfile"
-		};
-		case "npm": return {
-			executable: "npm",
-			args: ["ci"],
-			display: "npm ci"
-		};
-		case "yarn":
-			if (yarnGeneration === "berry") return {
-				executable: "yarn",
-				args: ["install", "--immutable"],
-				display: "yarn install --immutable"
-			};
-			return {
-				executable: "yarn",
-				args: ["install", "--frozen-lockfile"],
-				display: "yarn install --frozen-lockfile"
-			};
-		case "bun": return {
-			executable: "bun",
-			args: ["install", "--frozen-lockfile"],
-			display: "bun install --frozen-lockfile"
-		};
-	}
-}
-function resolveInstallPlan(context, detection, installCommandInput) {
-	const normalized = installCommandInput.trim();
-	const cwd = context.projectDir;
-	if (normalized.toLowerCase() !== "auto") {
-		const shorthandPm = resolveInstallShorthand(normalized);
-		if (shorthandPm === null) return {
-			mode: "custom",
-			packageManager: detection.packageManager,
-			displayCommand: normalized,
-			shellCommand: normalized,
-			cwd,
-			usesImmutableFlag: false
-		};
-		if (shorthandPm !== detection.packageManager) throw new PagesError({
-			code: "INSTALL_SHORTHAND_MISMATCH",
-			stage: "install",
-			message: `install-command "${normalized}" targets ${shorthandPm}, but detected package manager is ${detection.packageManager}.`,
-			remediation: `Use the matching install shorthand for ${detection.packageManager}, set package-manager: ${shorthandPm}, or leave install-command as "auto".`
-		});
-		if (!detection.lockfilePath) throw new PagesError({
-			code: "LOCKFILE_MISSING",
-			stage: "install",
-			message: `Immutable install "${normalized}" requires a lockfile for ${shorthandPm}, but none was found in the project or workspace root.`,
-			remediation: `Commit a lockfile for ${shorthandPm} or provide an explicit custom install-command if lockfile-free install is intended.`
-		});
-		const immutable = buildImmutableArgs(shorthandPm, detection.yarnGeneration);
-		return {
-			mode: "shorthand",
-			packageManager: shorthandPm,
-			displayCommand: immutable.display,
-			executable: immutable.executable,
-			args: immutable.args,
-			cwd,
-			usesImmutableFlag: true
-		};
-	}
-	if (!detection.lockfilePath) throw new PagesError({
-		code: "LOCKFILE_MISSING",
-		stage: "install",
-		message: `No lockfile found for ${detection.packageManager}; refusing to run a non-reproducible install automatically.`,
-		remediation: `Commit the lockfile for ${detection.packageManager}, or explicitly provide a custom install-command.`
-	});
-	const immutable = buildImmutableArgs(detection.packageManager, detection.yarnGeneration);
-	return {
-		mode: "auto",
-		packageManager: detection.packageManager,
-		displayCommand: immutable.display,
-		executable: immutable.executable,
-		args: immutable.args,
-		cwd,
-		usesImmutableFlag: true
-	};
-}
-// src/install/installer.ts
-async function runInstall(plan, logger, env = process.env) {
-	logger.group(`Installing dependencies (${plan.packageManager})`);
-	try {
-		if (plan.mode === "custom") logger.info("Running custom install-command in shell. Custom commands execute repository/workflow-supplied shell code.");
-		else logger.info(`Running: ${plan.displayCommand}`);
-		await runCommandOrThrow({
-			cwd: plan.cwd,
-			env,
-			stage: "install",
-			displayCommand: plan.displayCommand,
-			...plan.executable !== void 0 ? { executable: plan.executable } : {},
-			...plan.args !== void 0 ? { args: plan.args } : {},
-			...plan.shellCommand !== void 0 ? { shellCommand: plan.shellCommand } : {}
-		});
-	} finally {
-		logger.endGroup();
-	}
-}
-// src/pages/cache.ts
-function hashLockfile(lockfilePath) {
-	const content = readFileSync(lockfilePath);
-	return createHash("sha256").update(content).digest("hex");
-}
-function buildCacheKeys(pm, lockfilePath, nodeVersion = process.versions.node, platform = process.platform, arch = process.arch) {
-	const nodeMajor = nodeVersion.replace(/^v/, "").split(".")[0] || "unknown";
-	const lockHash = hashLockfile(lockfilePath);
-	const prefix = `area44-pages-${platform}-${arch}-${pm}-node${nodeMajor}`;
-	return {
-		key: `${prefix}-${lockHash}`,
-		restoreKeys: [`${prefix}-`, `area44-pages-${platform}-${arch}-${pm}-`]
-	};
-}
-function createCachePlan(enabled, detection, nodeVersion = process.versions.node) {
-	if (!enabled) return {
-		shouldCache: false,
-		key: "",
-		restoreKeys: [],
-		lockfilePath: null,
-		cachePath: null,
-		reason: "Caching disabled by cache: false."
-	};
-	if (!detection) return {
-		shouldCache: false,
-		key: "",
-		restoreKeys: [],
-		lockfilePath: null,
-		cachePath: null,
-		reason: "No package manager detected; skipping cache."
-	};
-	if (!detection.lockfilePath) return {
-		shouldCache: false,
-		key: "",
-		restoreKeys: [],
-		lockfilePath: null,
-		cachePath: null,
-		reason: "No lockfile found; skipping cache to avoid unkeyed cache reuse."
-	};
-	const keys = buildCacheKeys(detection.packageManager, detection.lockfilePath, nodeVersion);
-	return {
-		shouldCache: true,
-		key: keys.key,
-		restoreKeys: keys.restoreKeys,
-		lockfilePath: detection.lockfilePath,
-		cachePath: null,
-		reason: `Caching ${detection.packageManager} store keyed by lockfile.`
-	};
-}
-async function resolvePackageManagerCachePath(context, detection, env = process.env) {
-	const pm = detection.packageManager;
-	const spec = (() => {
-		switch (pm) {
-			case "pnpm": return {
-				executable: "pnpm",
-				args: [
-					"store",
-					"path",
-					"--silent"
-				],
-				display: "pnpm store path --silent"
-			};
-			case "npm": return {
-				executable: "npm",
-				args: [
-					"config",
-					"get",
-					"cache"
-				],
-				display: "npm config get cache"
-			};
-			case "yarn":
-				if (detection.yarnGeneration === "berry") return {
-					executable: "yarn",
-					args: [
-						"config",
-						"get",
-						"cacheFolder"
-					],
-					display: "yarn config get cacheFolder"
-				};
-				return {
-					executable: "yarn",
-					args: ["cache", "dir"],
-					display: "yarn cache dir"
-				};
-			case "bun": return {
-				executable: "bun",
-				args: ["pm", "cache"],
-				display: "bun pm cache"
-			};
-		}
-	})();
-	try {
-		const result = await runCommand({
-			cwd: context.projectDir,
-			env,
-			stage: "cache",
-			displayCommand: spec.display,
-			executable: spec.executable,
-			args: spec.args,
-			captureStdout: true
-		});
-		if (result.exitCode !== 0) return null;
-		const candidate = result.stdout.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.length > 0).at(-1);
-		if (!candidate || candidate === "undefined" || candidate === "null") return null;
-		return candidate;
-	} catch {
-		return null;
 	}
 }
 // src/pages/output-validation.ts
@@ -1607,61 +1704,36 @@ async function main(env = process.env) {
 	const phase = parsePhase(env);
 	const inputs = parseInputs(env);
 	const context = resolveProjectContext(inputs, env);
+	const runtimeDetection = detectRuntime(context, inputs.nodeVersion);
 	const pmDetection = tryDetectPackageManager(inputs, context);
+	if (runtimeDetection.runtime === "bun" && pmDetection?.packageManager !== "bun" && pmDetection !== null) logger.warn(`Runtime is Bun but package manager is ${pmDetection.packageManager}. Bun will be used as runtime only.`);
 	if (pmDetection?.warning) logger.warn(pmDetection.warning);
 	const pagesEnv = readPagesEnv(env);
 	if (phase === "detect") {
-		const cachePlan = createCachePlan(inputs.cache, pmDetection);
-		const buildCommand = inputs.buildCommand.toLowerCase() !== "auto" ? inputs.buildCommand : "(resolved at build time)";
-		const outputDir = inputs.outputDir.toLowerCase() !== "auto" ? inputs.outputDir : "(resolved at build time)";
+		const needsInstall = pmDetection ? inputs.installCommand.toLowerCase() !== "auto" || hasProjectDependencies(context) : false;
+		const cacheOutputs = {};
+		if (needsInstall && pmDetection && pmDetection.lockfilePath) {
+			const keys = buildCacheKeys(pmDetection.packageManager, pmDetection.lockfilePath, runtimeDetection.runtime === "node" ? runtimeDetection.version ?? process.versions.node : process.versions.node);
+			cacheOutputs["cache-key"] = keys.key;
+			cacheOutputs["cache-restore-keys"] = keys.restoreKeys.join("\n");
+		}
 		setOutputs({
+			runtime: runtimeDetection.runtime,
+			"runtime-version": runtimeDetection.version ?? "",
 			"package-manager": pmDetection?.packageManager ?? "",
 			"package-manager-version": pmDetection?.version ?? "",
-			"build-command": buildCommand,
-			"output-dir": outputDir,
-			"should-cache": cachePlan.shouldCache ? "true" : "false",
+			"should-cache": needsInstall && pmDetection ? "true" : "false",
 			"working-directory": context.relativeWorkingDirectory,
-			"node-version": process.versions.node
+			...cacheOutputs
 		}, env);
-		logger.info(`Detected: working-directory="${context.relativeWorkingDirectory}", package-manager="${pmDetection?.packageManager ?? "none"}", node="${process.versions.node}"`);
-		return;
-	}
-	if (phase === "cache-path") {
-		const cachePlan = createCachePlan(inputs.cache, pmDetection);
-		if (!cachePlan.shouldCache || !pmDetection) {
-			logger.info(cachePlan.reason);
-			setOutputs({
-				"cache-path": "",
-				"cache-key": "",
-				"cache-restore-keys": ""
-			}, env);
-			return;
-		}
-		const cachePath = await resolvePackageManagerCachePath(context, pmDetection, env);
-		if (!cachePath) {
-			logger.warn(`Could not resolve cache directory for ${pmDetection.packageManager}; continuing without cache.`);
-			setOutputs({
-				"cache-path": "",
-				"cache-key": "",
-				"cache-restore-keys": ""
-			}, env);
-			return;
-		}
-		logger.info(`Cache enabled for ${pmDetection.packageManager} store: ${cachePath}`);
-		setOutputs({
-			"cache-path": cachePath,
-			"cache-key": cachePlan.key,
-			"cache-restore-keys": cachePlan.restoreKeys.join("\n")
-		}, env);
+		logger.info(`Detected: runtime="${runtimeDetection.runtime}@${runtimeDetection.version ?? "default"}", package-manager="${pmDetection?.packageManager ?? "none"}", working-directory="${context.relativeWorkingDirectory}"`);
 		return;
 	}
 	exportPagesEnv(pagesEnv, env);
-	const installIsAuto = inputs.installCommand.toLowerCase() === "auto";
-	const preResolvedBuildPlan = installIsAuto ? resolveBuildPlan(context, pmDetection?.packageManager ?? null, inputs.buildCommand, inputs.outputDir) : null;
 	if (pmDetection) {
-		if (!installIsAuto || hasProjectDependencies(context)) await runInstall(resolveInstallPlan(context, pmDetection, inputs.installCommand), logger, env);
+		if (inputs.installCommand.toLowerCase() !== "auto" || hasProjectDependencies(context)) await runInstall(resolveInstallPlan(context, pmDetection, inputs.installCommand), logger, env);
 	}
-	const buildPlan = preResolvedBuildPlan ?? resolveBuildPlan(context, pmDetection?.packageManager ?? null, inputs.buildCommand, inputs.outputDir);
+	const buildPlan = resolveBuildPlan(context, pmDetection?.packageManager ?? null, inputs.buildCommand, inputs.outputDir);
 	await runBuild(buildPlan, logger, env);
 	const validation = validateOutputDirectory(context, resolveExpectedOutputDir(inputs.outputDir, buildPlan));
 	for (const warning of validation.warnings) logger.warn(warning);
@@ -1669,7 +1741,9 @@ async function main(env = process.env) {
 	setOutputs({
 		"output-dir": validation.relativeToWorkspace,
 		"package-manager": pmDetection?.packageManager ?? "",
-		"node-version": process.versions.node
+		"node-version": runtimeDetection.runtime === "node" ? runtimeDetection.version ?? process.versions.node : process.versions.node,
+		runtime: runtimeDetection.runtime,
+		"runtime-version": runtimeDetection.version ?? process.versions.node
 	}, env);
 }
 if ((() => {

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { resolveProjectContext } from "../../src/project/context.js";
+import { resolveProjectContext } from "../../src/detection/project.js";
 import {
   detectPackageManager,
   parsePackageManagerField,
@@ -92,7 +92,6 @@ describe("detectPackageManager", () => {
       ["package-lock.json", "npm"],
       ["yarn.lock", "yarn"],
       ["bun.lock", "bun"],
-      ["bun.lockb", "bun"],
     ];
 
     for (const [lockfile, expectedPm] of cases) {
@@ -166,9 +165,9 @@ describe("detectPackageManager", () => {
     );
   });
 
-  it("fails on unsupported pnpm versions below 11", () => {
+  it("fails on unsupported pnpm versions below 12", () => {
     const ws = makeTempDir();
-    writeJson(join(ws, "package.json"), { name: "site", packageManager: "pnpm@9.15.0" });
+    writeJson(join(ws, "package.json"), { name: "site", packageManager: "pnpm@11.0.0" });
     writeFileSync(join(ws, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n", "utf8");
 
     const ctx = resolveProjectContext({ workingDirectory: "." }, { GITHUB_WORKSPACE: ws });

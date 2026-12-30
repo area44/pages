@@ -1,0 +1,190 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { ProjectContext, RuntimeDetectionResult } from "../types/index.js";
+import { PagesError } from "../core/errors.js";
+
+const DEFAULT_NODE_VERSION = "lts/*";
+const MIN_NODE_MAJOR = 26;
+const MIN_BUN_MAJOR = 1;
+
+function parseVersion(version: string): { major: number; minor: number; patch: number } | null {
+  const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(version.trim());
+  if (!match) {
+    return null;
+  }
+  return {
+    major: Number.parseInt(match[1]!, 10),
+    minor: Number.parseInt(match[2]!, 10),
+    patch: Number.parseInt(match[3]!, 10),
+  };
+}
+
+function validateNodeVersion(version: string, configFile: string | null): void {
+  const parsed = parseVersion(version);
+  if (!parsed) {
+    throw new PagesError({
+      code: "INVALID_NODE_VERSION",
+      stage: "runtime",
+      message: `Invalid Node.js version "${version}"${configFile ? ` in ${configFile}` : ""}.`,
+      remediation: "Specify a valid Node.js version (e.g. 26, 26.0.0, or lts/*).",
+    });
+  }
+  if (parsed.major < MIN_NODE_MAJOR) {
+    throw new PagesError({
+      code: "NODE_VERSION_TOO_OLD",
+      stage: "runtime",
+      message: `Node.js version "${version}"${configFile ? ` in ${configFile}` : ""} is too old. area44/pages requires Node.js ${MIN_NODE_MAJOR} or newer.`,
+      remediation: `Update the Node.js version to ${MIN_NODE_MAJOR} or newer.`,
+    });
+  }
+}
+
+function validateBunVersion(version: string, configFile: string | null): void {
+  const parsed = parseVersion(version);
+  if (!parsed) {
+    throw new PagesError({
+      code: "INVALID_BUN_VERSION",
+      stage: "runtime",
+      message: `Invalid Bun version "${version}"${configFile ? ` in ${configFile}` : ""}.`,
+      remediation: "Specify a valid Bun version (e.g. 1, 1.0.0).",
+    });
+  }
+  if (parsed.major < MIN_BUN_MAJOR) {
+    throw new PagesError({
+      code: "BUN_VERSION_TOO_OLD",
+      stage: "runtime",
+      message: `Bun version "${version}"${configFile ? ` in ${configFile}` : ""} is too old. area44/pages requires Bun ${MIN_BUN_MAJOR} or newer.`,
+      remediation: `Update the Bun version to ${MIN_BUN_MAJOR} or newer.`,
+    });
+  }
+}
+
+function readNvmrc(projectDir: string): string | null {
+  const path = join(projectDir, ".nvmrc");
+  if (!existsSync(path)) {
+    return null;
+  }
+  try {
+    const content = readFileSync(path, "utf8").trim();
+    return content.length > 0 ? content : null;
+  } catch {
+    return null;
+  }
+}
+
+function readNodeVersionFile(projectDir: string): string | null {
+  const path = join(projectDir, ".node-version");
+  if (!existsSync(path)) {
+    return null;
+  }
+  try {
+    const content = readFileSync(path, "utf8").trim();
+    return content.length > 0 ? content : null;
+  } catch {
+    return null;
+  }
+}
+
+function readToolVersions(projectDir: string): string | null {
+  const path = join(projectDir, ".tool-versions");
+  if (!existsSync(path)) {
+    return null;
+  }
+  try {
+    const content = readFileSync(path, "utf8");
+    const nodeLine = content.split(/\r?\n/).find((line) => line.trim().startsWith("nodejs "));
+    if (!nodeLine) {
+      return null;
+    }
+    const version = nodeLine.trim().split(/\s+/)[1];
+    return version || null;
+  } catch {
+    return null;
+  }
+}
+
+export function detectRuntime(
+  context: ProjectContext,
+  explicitInput: string | null,
+): RuntimeDetectionResult {
+  // 1. .nvmrc
+  const nvmrc = readNvmrc(context.projectDir);
+  if (nvmrc) {
+    validateNodeVersion(nvmrc, ".nvmrc");
+    return { runtime: "node", version: nvmrc, source: "nvmrc", configFile: ".nvmrc" };
+  }
+
+  // 2. .node-version
+  const nodeVersionFile = readNodeVersionFile(context.projectDir);
+  if (nodeVersionFile) {
+    validateNodeVersion(nodeVersionFile, ".node-version");
+    return {
+      runtime: "node",
+      version: nodeVersionFile,
+      source: "node-version",
+      configFile: ".node-version",
+    };
+  }
+
+  // 3. .tool-versions
+  const toolVersions = readToolVersions(context.projectDir);
+  if (toolVersions) {
+    validateNodeVersion(toolVersions, ".tool-versions");
+    return {
+      runtime: "node",
+      version: toolVersions,
+      source: "tool-versions",
+      configFile: ".tool-versions",
+    };
+  }
+
+  // 4. volta.node in package.json
+  const voltaNode = context.packageJson?.volta?.node;
+  if (voltaNode) {
+    validateNodeVersion(voltaNode, "package.json (volta.node)");
+    return { runtime: "node", version: voltaNode, source: "volta", configFile: "package.json" };
+  }
+
+  // 5. engines.node in package.json
+  const enginesNode = context.packageJson?.engines?.node;
+  if (enginesNode) {
+    // engines.node can be a range like ">=26.0.0", extract a concrete version if possible
+    const exactMatch = /^(\d+(?:\.\d+)?(?:\.\d+)?)$/.exec(enginesNode.trim());
+    if (exactMatch) {
+      validateNodeVersion(exactMatch[1]!, "package.json (engines.node)");
+      return {
+        runtime: "node",
+        version: exactMatch[1]!,
+        source: "engines",
+        configFile: "package.json",
+      };
+    }
+    // For ranges, we can't determine exact version; flag for explicit input
+    throw new PagesError({
+      code: "RUNTIME_VERSION_AMBIGUOUS",
+      stage: "runtime",
+      message: `engines.node declares a version range "${enginesNode}" in package.json. Cannot determine exact Node.js version.`,
+      remediation:
+        "Set the node-version input explicitly, or use an exact version in engines.node.",
+    });
+  }
+
+  // 6. Explicit input override
+  if (explicitInput && explicitInput !== "auto") {
+    const runtime = explicitInput.startsWith("bun-") || explicitInput === "bun" ? "bun" : "node";
+    const version = runtime === "bun" ? explicitInput.replace(/^bun-?/, "") : explicitInput;
+    if (runtime === "bun") {
+      validateBunVersion(version ?? "1", null);
+    } else {
+      validateNodeVersion(version, null);
+    }
+    return { runtime, version: version ?? null, source: "explicit", configFile: null };
+  }
+
+  // 7. Default fallback - Node.js LTS
+  return { runtime: "node", version: DEFAULT_NODE_VERSION, source: "default", configFile: null };
+}
+
+export function resolveRuntimeVersion(detection: RuntimeDetectionResult): string | null {
+  return detection.version;
+}

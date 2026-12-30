@@ -24,11 +24,12 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           run_install: false
+          version: 12
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "lts/*"
+          node-version: "26"
           cache: "pnpm"
 
       - name: Setup Bun (for integration tests)
@@ -57,6 +58,7 @@ jobs:
 
   smoke-test-action:
     name: Smoke test composite action
+    needs: verify
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -82,6 +84,26 @@ jobs:
           PAGES_BASE: "/vite-demo/"
           PAGES_URL: "https://area44.github.io"
 
+      - name: Build Node pnpm fixture
+        id: node-pnpm-build
+        uses: ./
+        with:
+          working-directory: tests/fixtures/node-pnpm
+          output-dir: dist
+        env:
+          PAGES_BASE: "/pnpm-demo/"
+          PAGES_URL: "https://area44.github.io"
+
+      - name: Build Node Yarn Berry fixture
+        id: yarn-build
+        uses: ./
+        with:
+          working-directory: tests/fixtures/yarn-berry
+          output-dir: dist
+        env:
+          PAGES_BASE: "/yarn-demo/"
+          PAGES_URL: "https://area44.github.io"
+
       - name: Build monorepo pnpm fixture
         id: monorepo-build
         uses: ./
@@ -102,33 +124,72 @@ jobs:
           PAGES_BASE: "/bun-demo/"
           PAGES_URL: "https://area44.github.io"
 
-      - name: Build Yarn fixture
-        id: yarn-build
+      - name: Assert conflicting config fails
+        id: conflict-build
         uses: ./
         with:
-          working-directory: tests/fixtures/yarn-classic
+          working-directory: tests/fixtures/conflicting-config
           output-dir: dist
         env:
-          PAGES_BASE: "/yarn-demo/"
+          PAGES_BASE: "/conflict-demo/"
           PAGES_URL: "https://area44.github.io"
+        continue-on-error: true
+
+      - name: Assert multiple lockfiles fails
+        id: multiple-lockfiles-build
+        uses: ./
+        with:
+          working-directory: tests/fixtures/multiple-lockfiles
+          output-dir: dist
+        env:
+          PAGES_BASE: "/multi-demo/"
+          PAGES_URL: "https://area44.github.io"
+        continue-on-error: true
+
+      - name: Assert missing config fails
+        id: missing-config-build
+        uses: ./
+        with:
+          working-directory: tests/fixtures/missing-config
+          output-dir: dist
+        env:
+          PAGES_BASE: "/missing-demo/"
+          PAGES_URL: "https://area44.github.io"
+        continue-on-error: true
+
+      - name: Fail if conflicting config did not fail
+        if: steps.conflict-build.outcome == 'success'
+        run: echo "conflicting-config should have failed" && exit 1
+
+      - name: Fail if multiple lockfiles did not fail
+        if: steps.multiple-lockfiles-build.outcome == 'success'
+        run: echo "multiple-lockfiles should have failed" && exit 1
+
+      - name: Fail if missing config did not fail
+        if: steps.missing-config-build.outcome == 'success'
+        run: echo "missing-config should have failed" && exit 1
 
       - name: Assert action outputs
         shell: bash
         env:
           STATIC_OUT: ${{ steps.static-build.outputs.output-dir }}
           VITE_OUT: ${{ steps.vite-build.outputs.output-dir }}
+          PNPM_OUT: ${{ steps.node-pnpm-build.outputs.output-dir }}
+          PNPM_PM: ${{ steps.node-pnpm-build.outputs.package-manager }}
+          YARN_OUT: ${{ steps.yarn-build.outputs.output-dir }}
+          YARN_PM: ${{ steps.yarn-build.outputs.package-manager }}
           MONO_OUT: ${{ steps.monorepo-build.outputs.output-dir }}
           MONO_PM: ${{ steps.monorepo-build.outputs.package-manager }}
           BUN_OUT: ${{ steps.bun-build.outputs.output-dir }}
           BUN_PM: ${{ steps.bun-build.outputs.package-manager }}
-          YARN_OUT: ${{ steps.yarn-build.outputs.output-dir }}
-          YARN_PM: ${{ steps.yarn-build.outputs.package-manager }}
         run: |
           test "$STATIC_OUT" = "tests/fixtures/static-site/public"
           test "$VITE_OUT" = "tests/fixtures/vite-npm/dist"
+          test "$PNPM_OUT" = "tests/fixtures/node-pnpm/dist"
+          test "$PNPM_PM" = "pnpm"
+          test "$YARN_OUT" = "tests/fixtures/yarn-berry/dist"
+          test "$YARN_PM" = "yarn"
           test "$MONO_OUT" = "tests/fixtures/monorepo-pnpm/apps/web/dist"
           test "$MONO_PM" = "pnpm"
           test "$BUN_OUT" = "tests/fixtures/bun-app/dist"
           test "$BUN_PM" = "bun"
-          test "$YARN_OUT" = "tests/fixtures/yarn-classic/dist"
-          test "$YARN_PM" = "yarn"

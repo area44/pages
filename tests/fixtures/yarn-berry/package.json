@@ -1,8 +1,9 @@
 {
-  "name": "fixture-yarn",
+  "name": "fixture-yarn-berry",
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "packageManager": "yarn@4.5.0",
   "scripts": {
     "build": "node build.mjs"
   }

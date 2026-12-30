@@ -6,7 +6,7 @@
 
 ## 1. Product definition
 
-`area44/pages` is a reusable GitHub Composite Action that installs project dependencies, detects or accepts a build command, builds a static website, and validates the output directory.
+`area44/pages` is a reusable GitHub Composite Action that auto-detects runtime, package manager, and build configuration, installs dependencies, builds a static website, and validates the output directory. It does not deploy.
 
 ### Explicitly out of scope
 
@@ -21,9 +21,13 @@ The project may understand Project Pages and User/Organization Pages base-path c
 
 ## 2. Goals
 
-- Minimal consumer configuration: two environment variables (`PAGES_BASE`, `PAGES_URL`).
+- Zero-config default behavior: runtime and package manager auto-detected from repository files.
+- Auto-detect Node.js from `.nvmrc`, `.node-version`, `.tool-versions`, `volta.node`, `engines.node`.
+- Auto-detect package manager from `packageManager` field, lockfile, or workspace config.
+- Fail-closed on conflicts: mismatched packageManager vs lockfile, multiple lockfiles, invalid runtime, missing lockfile, missing runtime.
+- Independent Node.js and Bun runtime setup regardless of package manager.
+- pnpm 12+, Yarn 2+ (Berry), Bun 1.x, npm supported.
 - Explicit overrides for non-standard projects.
-- Support pnpm 11+, npm, Yarn, and Bun.
 - Support monorepos via `working-directory`.
 - Safe, deterministic dependency installation where lockfiles permit.
 - Reliable output validation and actionable errors.
@@ -39,6 +43,7 @@ The project may understand Project Pages and User/Organization Pages base-path c
 - Managing DNS, custom domains, or GitHub Pages settings.
 - Deploying or uploading build output.
 - Automatic inference of environment values.
+- Numbered phase headings in architecture documentation.
 
 ## 4. Public interface
 
@@ -55,7 +60,8 @@ No other environment variables are part of the public interface.
 
 | Input | Default | Accepted values |
 |---|---|---|
-| `node-version` | `lts/*` | Node version selector supported by setup tooling |
+| `node-version` | `auto` | `auto`, or explicit Node.js version selector |
+| `runtime` | `auto` | `auto`, `node`, `bun` |
 | `package-manager` | `auto` | `auto`, `pnpm`, `npm`, `yarn`, `bun` |
 | `install-command` | `auto` | `auto`, `pnpm install`, `npm ci`, `yarn install`, `bun install`, custom command |
 | `build-command` | `auto` | `auto` or custom command |
@@ -70,50 +76,63 @@ No other environment variables are part of the public interface.
 | `output-dir` | Resolved and validated output directory |
 | `package-manager` | Package manager selected |
 | `node-version` | Actual Node version |
+| `runtime` | Detected runtime (`node` or `bun`) |
+| `runtime-version` | Detected runtime version |
 
 No `page_url`, deployment ID, or artifact ID output.
 
-## 5. Detection and execution
+## 5. Module structure
 
-### 5.1 Execution pipeline
+- `src/detection/project.ts` — project context and working-directory resolution
+- `src/detection/runtime.ts` — runtime detection (`.nvmrc`, `.node-version`, `.tool-versions`, `volta.node`, `engines.node`)
+- `src/detection/package-manager.ts` — package manager detection (pnpm 12+, Yarn 2+, Bun 1.x, npm)
+- `src/detection/workspace.ts` — workspace and lockfile discovery
+- `src/setup/runtime.ts` — runtime setup plan resolution
+- `src/setup/package-manager.ts` — package manager setup plan resolution
+- `src/installation/dependencies.ts` — install plan resolution
+- `src/build/command.ts` — build plan resolution and execution
+- `src/index.ts` — orchestrator with `detect` and `build` phases
+- `action.yml` — composite action that only orchestrates steps
 
-```text
-Detect → Resolve Environment → Setup Runtime → Install → Build → Validate Output
-```
+## 6. Detection and execution
 
-Stages 1–2 run in the `detect` phase of the bundled engine. Stage 3 runs in Composite Action YAML steps. Stages 4–6 run in the `build` phase.
+### Runtime detection priority
 
-### 5.2 Project context
+1. `.nvmrc` in project directory
+2. `.node-version` in project directory
+3. `.tool-versions` (nodejs key) in project directory
+4. `volta.node` in `package.json`
+5. `engines.node` in `package.json` (exact version only)
+6. Explicit `node-version` input
+7. Default: `lts/*` (Node.js)
 
-- Resolve `working-directory` against `GITHUB_WORKSPACE`.
-- Reject missing directory, path traversal, and symlink escape outside workspace.
-- Read package metadata from the selected project.
-- For monorepos, locate workspace root and lockfile without changing the selected package working directory.
+Minimum: Node.js 26, Bun 1.x.
 
-### 5.3 Package manager
+### Package manager detection priority
 
-Priority:
-
-1. `packageManager` field in the relevant `package.json`/workspace root metadata.
-2. Lockfile evidence.
-3. Explicit user input.
-
-Explicit input may resolve ambiguity. If metadata and lockfiles conflict, fail with a diagnostic unless the user explicitly overrides.
+1. `packageManager` field in relevant `package.json`/workspace root
+2. Lockfile evidence
+3. Explicit `package-manager` input
 
 Recognized lockfiles:
 
 - pnpm: `pnpm-lock.yaml`
 - npm: `package-lock.json`
 - Yarn: `yarn.lock`
-- Bun: `bun.lock`, `bun.lockb`
+- Bun: `bun.lock`
 
-Do not infer package manager solely from globally installed binaries.
+Minimum versions: pnpm 12+, Yarn 2+ (Berry), Bun 1.x.
 
-### 5.4 pnpm version
+### Fail-closed validation
 
-Only pnpm 11 and newer is supported. Unsupported pnpm versions fail with `UNSUPPORTED_PNPM_VERSION` and a clear remediation message.
+- `packageManager` field vs lockfile mismatch → error unless explicitly overridden.
+- Multiple lockfiles → error.
+- Invalid runtime version → error.
+- Workspace with multiple package managers → error.
+- Missing lockfile under auto → error.
+- Missing runtime version → error.
 
-### 5.5 Install
+### Install
 
 - Use frozen/immutable lockfile behavior by default.
 - Never update lockfiles automatically.
@@ -125,7 +144,7 @@ Only pnpm 11 and newer is supported. Unsupported pnpm versions fail with `UNSUPP
 - Custom install command takes precedence over automatic command selection.
 - A failed install is a hard failure; no fallback package manager.
 
-### 5.6 Build command
+### Build command
 
 Resolution order:
 
@@ -137,22 +156,7 @@ Resolution order:
 
 Do not retry a failed command using another strategy.
 
-### 5.7 Framework support
-
-| Framework | Requirements | Default build | Default output |
-|---|---|---|---|
-| Vite | `vite` dep + `vite.config.*` | `vite build` | `dist` (or literal `outDir`) |
-| Astro | `astro` dep + `astro.config.*` | `astro build` | `dist` (or literal `outDir`) |
-| Angular | `@angular/core` + `angular.json` | `ng build` | Parsed `outputPath` |
-| SvelteKit | `@sveltejs/kit` + `@sveltejs/adapter-static` | `vite build` | `build` (or literal `pages`) |
-| Nuxt | `nuxt` dep + `nuxt.config.*` | `nuxt generate` | `.output/public` |
-| Next.js | `next` dep + `output: 'export'` | `next build` | `out` (or literal `distDir`) |
-| Plain static | Single dir with `index.html` | none | detected dir |
-| Custom | Explicit `build-command` or `scripts.build` | as configured | explicit or default |
-
-SSR and server-dependent modes are unsupported.
-
-## 6. Environment validation
+## 7. Environment validation
 
 ### `PAGES_BASE`
 
@@ -169,7 +173,7 @@ SSR and server-dependent modes are unsupported.
 
 Neither variable is auto-generated or inferred. Missing values are treated as unset (not an error).
 
-## 7. Output validation
+## 8. Output validation
 
 - Resolve output path relative to the project working directory.
 - Require it to exist and be a directory.
@@ -178,16 +182,17 @@ Neither variable is auto-generated or inferred. Missing values are treated as un
 - Resolve symlinks and prevent escape outside the workspace boundary.
 - `index.html` absence is a warning, not a failure.
 
-## 8. Runtime and stack
+## 9. Runtime and stack
 
 - TypeScript engine bundled into committed `dist/index.js`.
 - pnpm for this repository.
 - Rolldown for bundling.
 - Oxlint and Oxfmt.
 - Vitest.
-- Node selector defaults to `lts/*`.
+- Node default: `lts/*` (CI uses Node 26).
+- Strict `tsconfig.json`.
 
-## 9. Security
+## 10. Security
 
 - Pin third-party workflow actions to full commit SHAs.
 - Least-privilege permissions; no deployment permissions.
@@ -198,7 +203,7 @@ Neither variable is auto-generated or inferred. Missing values are treated as un
 - Frozen installs.
 - Secret redaction in logs and child process output.
 
-## 10. Caching
+## 11. Caching
 
 - Enabled by default (`cache: true`).
 - Key cache by package manager, lockfile hash, and Node.js major version.
@@ -206,22 +211,24 @@ Neither variable is auto-generated or inferred. Missing values are treated as un
 - Allow `cache: false` opt-out.
 - Cache must not affect correctness.
 
-## 11. Release
+## 12. Release
 
 - Release Please with Conventional Commits.
+- `release-please-config.json` config.
 - `.release-please-manifest.json` manifest.
 - Automated Release PR generation.
 - GitHub Release generated when Release PR is merged.
 - Version tags and `v1` major tag synchronization.
 - Minimal GitHub permissions (`contents: write`, `pull-requests: write`).
 
-## 12. Dependencies
+## 13. Dependencies
 
 - Renovate with `github>area44/renovate-config`.
 - Dependabot removed.
 
-## 13. CI
+## 14. CI
 
+- Node 26, pnpm 12+, Bun 1.x, Yarn 2+ (Berry).
 - TypeScript type checking.
 - Oxlint.
 - Oxfmt check.
@@ -229,13 +236,14 @@ Neither variable is auto-generated or inferred. Missing values are treated as un
 - Build and bundle generation.
 - Committed `dist/index.js` synchronization check.
 - Scope and security checks.
-- Composite Action smoke tests against fixtures.
+- Composite Action smoke tests against fixtures (success and failure cases).
+- Fail on smoke test failure.
 
-## 14. Acceptance criteria
+## 15. Acceptance criteria
 
 - One action invocation can build a conventional Vite project with sensible defaults.
 - Build-only mode is the only mode.
-- pnpm 11+, npm, Yarn, and Bun are supported.
+- pnpm 12+, npm, Yarn 2+, Bun 1.x are supported.
 - Static projects work without unnecessary runtime setup.
 - Monorepo working directory is supported.
 - Ambiguous/conflicting detection fails clearly.

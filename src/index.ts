@@ -6,12 +6,13 @@ import { parseInputs, parsePhase } from "./core/inputs.js";
 import { createLogger } from "./core/logger.js";
 import { setOutputs } from "./core/outputs.js";
 import { readPagesEnv, exportPagesEnv } from "./core/env.js";
-import { resolveProjectContext } from "./project/context.js";
+import { resolveProjectContext } from "./detection/project.js";
+import { detectRuntime } from "./detection/runtime.js";
 import { detectPackageManager, hasProjectDependencies } from "./detection/package-manager.js";
-import { resolveBuildPlan, runBuild } from "./detection/build.js";
-import { resolveInstallPlan } from "./install/commands.js";
+import { buildCacheKeys } from "./pages/cache.js";
+import { resolveInstallPlan } from "./installation/dependencies.js";
 import { runInstall } from "./install/installer.js";
-import { createCachePlan, resolvePackageManagerCachePath } from "./pages/cache.js";
+import { resolveBuildPlan, runBuild } from "./build/command.js";
 import { resolveExpectedOutputDir, validateOutputDirectory } from "./pages/output-validation.js";
 
 function tryDetectPackageManager(
@@ -34,7 +35,20 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
   const phase = parsePhase(env);
   const inputs = parseInputs(env);
   const context = resolveProjectContext(inputs, env);
+
+  const runtimeDetection = detectRuntime(context, inputs.nodeVersion);
   const pmDetection = tryDetectPackageManager(inputs, context);
+
+  // Validate runtime and package manager compatibility
+  if (
+    runtimeDetection.runtime === "bun" &&
+    pmDetection?.packageManager !== "bun" &&
+    pmDetection !== null
+  ) {
+    logger.warn(
+      `Runtime is Bun but package manager is ${pmDetection.packageManager}. Bun will be used as runtime only.`,
+    );
+  }
 
   if (pmDetection?.warning) {
     logger.warn(pmDetection.warning);
@@ -43,88 +57,59 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
   const pagesEnv = readPagesEnv(env);
 
   if (phase === "detect") {
-    const cachePlan = createCachePlan(inputs.cache, pmDetection);
-    const buildCommand =
-      inputs.buildCommand.toLowerCase() !== "auto"
-        ? inputs.buildCommand
-        : "(resolved at build time)";
-    const outputDir =
-      inputs.outputDir.toLowerCase() !== "auto" ? inputs.outputDir : "(resolved at build time)";
+    const needsInstall = pmDetection
+      ? inputs.installCommand.toLowerCase() !== "auto" || hasProjectDependencies(context)
+      : false;
+
+    const cacheOutputs: Record<string, string> = {};
+    if (needsInstall && pmDetection && pmDetection.lockfilePath) {
+      const keys = buildCacheKeys(
+        pmDetection.packageManager,
+        pmDetection.lockfilePath,
+        runtimeDetection.runtime === "node"
+          ? (runtimeDetection.version ?? process.versions.node)
+          : process.versions.node,
+      );
+      cacheOutputs["cache-key"] = keys.key;
+      cacheOutputs["cache-restore-keys"] = keys.restoreKeys.join("\n");
+    }
 
     setOutputs(
       {
+        runtime: runtimeDetection.runtime,
+        "runtime-version": runtimeDetection.version ?? "",
         "package-manager": pmDetection?.packageManager ?? "",
         "package-manager-version": pmDetection?.version ?? "",
-        "build-command": buildCommand,
-        "output-dir": outputDir,
-        "should-cache": cachePlan.shouldCache ? "true" : "false",
+        "should-cache": needsInstall && pmDetection ? "true" : "false",
         "working-directory": context.relativeWorkingDirectory,
-        "node-version": process.versions.node,
+        ...cacheOutputs,
       },
       env,
     );
     logger.info(
-      `Detected: working-directory="${context.relativeWorkingDirectory}", package-manager="${pmDetection?.packageManager ?? "none"}", node="${process.versions.node}"`,
+      `Detected: runtime="${runtimeDetection.runtime}@${runtimeDetection.version ?? "default"}", package-manager="${pmDetection?.packageManager ?? "none"}", working-directory="${context.relativeWorkingDirectory}"`,
     );
     return;
   }
 
-  if (phase === "cache-path") {
-    const cachePlan = createCachePlan(inputs.cache, pmDetection);
-    if (!cachePlan.shouldCache || !pmDetection) {
-      logger.info(cachePlan.reason);
-      setOutputs({ "cache-path": "", "cache-key": "", "cache-restore-keys": "" }, env);
-      return;
-    }
-    const cachePath = await resolvePackageManagerCachePath(context, pmDetection, env);
-    if (!cachePath) {
-      logger.warn(
-        `Could not resolve cache directory for ${pmDetection.packageManager}; continuing without cache.`,
-      );
-      setOutputs({ "cache-path": "", "cache-key": "", "cache-restore-keys": "" }, env);
-      return;
-    }
-    logger.info(`Cache enabled for ${pmDetection.packageManager} store: ${cachePath}`);
-    setOutputs(
-      {
-        "cache-path": cachePath,
-        "cache-key": cachePlan.key,
-        "cache-restore-keys": cachePlan.restoreKeys.join("\n"),
-      },
-      env,
-    );
-    return;
-  }
-
-  // "build" phase: validate environment, install, build, validate output.
+  // "build" phase
   exportPagesEnv(pagesEnv, env);
 
-  const installIsAuto = inputs.installCommand.toLowerCase() === "auto";
-  const preResolvedBuildPlan = installIsAuto
-    ? resolveBuildPlan(
-        context,
-        pmDetection?.packageManager ?? null,
-        inputs.buildCommand,
-        inputs.outputDir,
-      )
-    : null;
-
   if (pmDetection) {
-    const shouldInstall = !installIsAuto || hasProjectDependencies(context);
+    const shouldInstall =
+      inputs.installCommand.toLowerCase() !== "auto" || hasProjectDependencies(context);
     if (shouldInstall) {
       const installPlan = resolveInstallPlan(context, pmDetection, inputs.installCommand);
       await runInstall(installPlan, logger, env);
     }
   }
 
-  const buildPlan =
-    preResolvedBuildPlan ??
-    resolveBuildPlan(
-      context,
-      pmDetection?.packageManager ?? null,
-      inputs.buildCommand,
-      inputs.outputDir,
-    );
+  const buildPlan = resolveBuildPlan(
+    context,
+    pmDetection?.packageManager ?? null,
+    inputs.buildCommand,
+    inputs.outputDir,
+  );
   await runBuild(buildPlan, logger, env);
 
   const expectedOutputDir = resolveExpectedOutputDir(inputs.outputDir, buildPlan);
@@ -141,7 +126,12 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
   const outputs: ActionOutputs = {
     "output-dir": validation.relativeToWorkspace,
     "package-manager": pmDetection?.packageManager ?? "",
-    "node-version": process.versions.node,
+    "node-version":
+      runtimeDetection.runtime === "node"
+        ? (runtimeDetection.version ?? process.versions.node)
+        : process.versions.node,
+    runtime: runtimeDetection.runtime,
+    "runtime-version": runtimeDetection.version ?? process.versions.node,
   };
 
   setOutputs(outputs as unknown as Record<string, string>, env);

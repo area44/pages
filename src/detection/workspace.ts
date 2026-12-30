@@ -12,7 +12,6 @@ export const LOCKFILE_CANDIDATES: ReadonlyArray<{
   { fileName: "package-lock.json", packageManager: "npm" },
   { fileName: "yarn.lock", packageManager: "yarn" },
   { fileName: "bun.lock", packageManager: "bun" },
-  { fileName: "bun.lockb", packageManager: "bun" },
 ];
 
 export function readPackageJson(packageJsonPath: string): PackageJson | null {

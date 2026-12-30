@@ -1,8 +1,14 @@
-import type { ActionInputs, ActionPhase, PackageManagerInput } from "../types/index.js";
+import type {
+  ActionInputs,
+  ActionPhase,
+  PackageManagerInput,
+  RuntimeInput,
+} from "../types/index.js";
 import { PagesError } from "./errors.js";
 
 const VALID_PACKAGE_MANAGERS = new Set<PackageManagerInput>(["auto", "pnpm", "npm", "yarn", "bun"]);
-const VALID_PHASES = new Set<ActionPhase>(["detect", "cache-path", "build"]);
+const VALID_RUNTIMES = new Set<RuntimeInput>(["auto", "node", "bun"]);
+const VALID_PHASES = new Set<ActionPhase>(["detect", "build"]);
 
 function readRawInput(env: NodeJS.ProcessEnv, name: string): string {
   const key = `INPUT_${name.toUpperCase().replaceAll("-", "_")}`;
@@ -38,7 +44,9 @@ export function parsePhase(env: NodeJS.ProcessEnv = process.env): ActionPhase {
 }
 
 export function parseInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs {
-  const nodeVersion = readRawInput(env, "node-version") || "lts/*";
+  const nodeVersionRaw = readRawInput(env, "node-version");
+  const nodeVersion = nodeVersionRaw === "" || nodeVersionRaw === "auto" ? null : nodeVersionRaw;
+  const runtimeRaw = (readRawInput(env, "runtime") || "auto").toLowerCase();
   const packageManagerRaw = (readRawInput(env, "package-manager") || "auto").toLowerCase();
   const installCommand = readRawInput(env, "install-command") || "auto";
   const buildCommand = readRawInput(env, "build-command") || "auto";
@@ -46,7 +54,8 @@ export function parseInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs 
   const workingDirectory = readRawInput(env, "working-directory") || ".";
   const cacheRaw = (readRawInput(env, "cache") || "true").toLowerCase();
 
-  rejectControlCharacters(nodeVersion, "node-version");
+  rejectControlCharacters(nodeVersionRaw ?? "", "node-version");
+  rejectControlCharacters(runtimeRaw, "runtime");
   rejectControlCharacters(packageManagerRaw, "package-manager");
   rejectControlCharacters(installCommand, "install-command");
   rejectControlCharacters(buildCommand, "build-command");
@@ -60,6 +69,15 @@ export function parseInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs 
       stage: "inputs",
       message: `Invalid package-manager input "${packageManagerRaw}".`,
       remediation: "Set package-manager to one of: auto, pnpm, npm, yarn, bun.",
+    });
+  }
+
+  if (!VALID_RUNTIMES.has(runtimeRaw as RuntimeInput)) {
+    throw new PagesError({
+      code: "INVALID_RUNTIME",
+      stage: "inputs",
+      message: `Invalid runtime input "${runtimeRaw}".`,
+      remediation: "Set runtime to one of: auto, node, bun.",
     });
   }
 
@@ -79,6 +97,7 @@ export function parseInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs 
 
   return {
     nodeVersion,
+    runtime: runtimeRaw as RuntimeInput,
     packageManager: packageManagerRaw as PackageManagerInput,
     installCommand,
     buildCommand,

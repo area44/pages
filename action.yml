@@ -8,9 +8,13 @@ branding:
 
 inputs:
   node-version:
-    description: "Node.js version selector passed to setup-node (defaults to lts/*). Allows pinned versions."
+    description: "Node.js version selector (auto-detected from .nvmrc, .node-version, .tool-versions, volta.node, engines.node)."
     required: false
-    default: "lts/*"
+    default: "auto"
+  runtime:
+    description: "Runtime to use: auto, node, or bun."
+    required: false
+    default: "auto"
   package-manager:
     description: "Package manager to use: auto, pnpm, npm, yarn, or bun."
     required: false
@@ -46,6 +50,12 @@ outputs:
   node-version:
     description: "Actual Node.js version used for the build."
     value: ${{ steps.build.outputs.node-version }}
+  runtime:
+    description: "Detected runtime (node or bun)."
+    value: ${{ steps.build.outputs.runtime }}
+  runtime-version:
+    description: "Detected runtime version."
+    value: ${{ steps.build.outputs.runtime-version }}
 
 runs:
   using: "composite"
@@ -56,6 +66,7 @@ runs:
       env:
         ACTION_PHASE: "detect"
         INPUT_NODE_VERSION: ${{ inputs.node-version }}
+        INPUT_RUNTIME: ${{ inputs.runtime }}
         INPUT_PACKAGE_MANAGER: ${{ inputs.package-manager }}
         INPUT_INSTALL_COMMAND: ${{ inputs.install-command }}
         INPUT_BUILD_COMMAND: ${{ inputs.build-command }}
@@ -64,49 +75,47 @@ runs:
         INPUT_CACHE: ${{ inputs.cache }}
       run: node "$GITHUB_ACTION_PATH/dist/index.js"
 
-    - name: Setup pnpm (pnpm 11+)
+    - name: Setup Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: ${{ steps.detect.outputs.runtime-version || inputs.node-version }}
+        package-manager-cache: false
+
+    - name: Setup Bun
+      if: steps.detect.outputs.runtime == 'bun' || steps.detect.outputs.package-manager == 'bun'
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        bun-version: ${{ steps.detect.outputs.runtime-version || steps.detect.outputs.package-manager-version }}
+        no-cache: ${{ inputs.cache == 'false' }}
+
+    - name: Setup pnpm
       if: steps.detect.outputs.package-manager == 'pnpm'
       uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       with:
         version: ${{ steps.detect.outputs.package-manager-version }}
         run_install: false
 
-    - name: Setup Bun
-      if: steps.detect.outputs.package-manager == 'bun'
-      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-      with:
-        bun-version: ${{ steps.detect.outputs.package-manager-version }}
-        no-cache: ${{ inputs.cache == 'false' }}
-
-    - name: Setup Node.js (npm, Yarn, and static projects)
-      if: steps.detect.outputs.package-manager != 'pnpm' && steps.detect.outputs.package-manager != 'bun'
-      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-      with:
-        node-version: ${{ inputs.node-version }}
-        package-manager-cache: false
-
     - name: Resolve package-manager cache path
       id: cache-dir
       if: steps.detect.outputs.should-cache == 'true'
       shell: bash
       env:
-        ACTION_PHASE: "cache-path"
-        INPUT_NODE_VERSION: ${{ inputs.node-version }}
-        INPUT_PACKAGE_MANAGER: ${{ inputs.package-manager }}
-        INPUT_INSTALL_COMMAND: ${{ inputs.install-command }}
-        INPUT_BUILD_COMMAND: ${{ inputs.build-command }}
-        INPUT_OUTPUT_DIR: ${{ inputs.output-dir }}
-        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
-        INPUT_CACHE: ${{ inputs.cache }}
-      run: node "$GITHUB_ACTION_PATH/dist/index.js"
+        PM: ${{ steps.detect.outputs.package-manager }}
+      run: |
+        case "$PM" in
+          pnpm) echo "cache-path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT" ;;
+          npm) echo "cache-path=$(npm config get cache)" >> "$GITHUB_OUTPUT" ;;
+          yarn) echo "cache-path=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT" ;;
+          bun) echo "cache-path=$(bun pm cache)" >> "$GITHUB_OUTPUT" ;;
+        esac
 
     - name: Cache package-manager store
       if: steps.detect.outputs.should-cache == 'true' && steps.cache-dir.outputs.cache-path != ''
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.cache-dir.outputs.cache-path }}
-        key: ${{ steps.cache-dir.outputs.cache-key }}
-        restore-keys: ${{ steps.cache-dir.outputs.cache-restore-keys }}
+        key: ${{ steps.detect.outputs.cache-key }}
+        restore-keys: ${{ steps.detect.outputs.cache-restore-keys }}
 
     - name: Install, build, and validate output
       id: build
@@ -114,6 +123,7 @@ runs:
       env:
         ACTION_PHASE: "build"
         INPUT_NODE_VERSION: ${{ inputs.node-version }}
+        INPUT_RUNTIME: ${{ inputs.runtime }}
         INPUT_PACKAGE_MANAGER: ${{ inputs.package-manager }}
         INPUT_INSTALL_COMMAND: ${{ inputs.install-command }}
         INPUT_BUILD_COMMAND: ${{ inputs.build-command }}

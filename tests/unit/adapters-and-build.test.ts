@@ -2,9 +2,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { resolveProjectContext } from "../../src/project/context.js";
+import { resolveProjectContext } from "../../src/detection/project.js";
 import { detectPrimaryFramework } from "../../src/detection/framework.js";
-import { resolveBuildPlan } from "../../src/detection/build.js";
+import { resolveBuildPlan } from "../../src/build/command.js";
 import { PagesError } from "../../src/core/errors.js";
 
 const tempDirs: string[] = [];

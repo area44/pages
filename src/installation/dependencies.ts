@@ -64,7 +64,6 @@ export function resolveInstallPlan(
   const normalized = installCommandInput.trim();
   const cwd = context.projectDir;
 
-  // Custom non-shorthand install command takes precedence over automatic detection.
   if (normalized.toLowerCase() !== "auto") {
     const shorthandPm = resolveInstallShorthand(normalized);
     if (shorthandPm === null) {
@@ -108,7 +107,6 @@ export function resolveInstallPlan(
     };
   }
 
-  // Auto mode requires a lockfile for immutable installation.
   if (!detection.lockfilePath) {
     throw new PagesError({
       code: "LOCKFILE_MISSING",
@@ -128,4 +126,18 @@ export function resolveInstallPlan(
     cwd,
     usesImmutableFlag: true,
   };
+}
+
+export function needsInstall(
+  detection: PackageManagerDetectionResult | null,
+  installCommand: string,
+  hasProjectDependencies: boolean,
+): boolean {
+  if (!detection) {
+    return false;
+  }
+  if (installCommand.toLowerCase() !== "auto") {
+    return true;
+  }
+  return hasProjectDependencies;
 }

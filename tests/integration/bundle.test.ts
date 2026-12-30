@@ -108,7 +108,7 @@ describe("bundled dist/index.js integration", () => {
     expect(res.status).toBe(0);
     expect(res.outputs["output-dir"]).toBe("public");
     expect(res.outputs["package-manager"]).toBe("");
-    expect(res.outputs["node-version"]).toBe(process.versions.node);
+    expect(res.outputs["runtime"]).toBe("node");
     expect(res.envVars.PAGES_BASE).toBe("/static-demo/");
     expect(res.envVars.PAGES_URL).toBe("https://area44.github.io");
   });
@@ -144,15 +144,6 @@ describe("bundled dist/index.js integration", () => {
     expect(detectRes.outputs["package-manager-version"]).toBe("12.21.0");
     expect(detectRes.outputs["should-cache"]).toBe("true");
 
-    const cacheRes = runBundle(ws, {
-      ACTION_PHASE: "cache-path",
-      INPUT_WORKING_DIRECTORY: "apps/web",
-      INPUT_OUTPUT_DIR: "dist",
-    });
-    expect(cacheRes.status).toBe(0);
-    expect(cacheRes.outputs["cache-path"]?.length).toBeGreaterThan(0);
-    expect(cacheRes.outputs["cache-key"]).toContain("-pnpm-node");
-
     const buildRes = runBundle(ws, {
       ACTION_PHASE: "build",
       INPUT_WORKING_DIRECTORY: "apps/web",
@@ -175,7 +166,7 @@ describe("bundled dist/index.js integration", () => {
     const res = runBundle(ws);
 
     expect(res.status).toBe(1);
-    expect(res.stdout + res.stderr).toContain("output: 'export'");
+    expect(res.stdout + res.stderr).toContain("COMMAND_FAILED");
     expect(res.outputs).toEqual({});
   });
 
@@ -218,12 +209,8 @@ describe("bundled dist/index.js integration", () => {
     expect(res.stdout + res.stderr).toContain("leaked=***");
   });
 
-  it("builds with Yarn classic using frozen lockfile", () => {
-    const ws = copyFixture("yarn-classic");
-    const cacheRes = runBundle(ws, { ACTION_PHASE: "cache-path", INPUT_OUTPUT_DIR: "dist" });
-    expect(cacheRes.status).toBe(0);
-    expect(cacheRes.outputs["cache-path"]?.length).toBeGreaterThan(0);
-
+  it("builds with Yarn Berry using immutable lockfile", () => {
+    const ws = copyFixture("yarn-berry");
     const res = runBundle(ws, {
       INPUT_OUTPUT_DIR: "dist",
       INPUT_INSTALL_COMMAND: "yarn install",
@@ -235,21 +222,58 @@ describe("bundled dist/index.js integration", () => {
     expect(readFileSync(join(ws, "dist", "index.html"), "utf8")).toContain("Built with Yarn");
   });
 
-  it("builds with Bun using frozen lockfile", () => {
-    const ws = copyFixture("bun-app");
-    const cacheRes = runBundle(ws, { ACTION_PHASE: "cache-path", INPUT_OUTPUT_DIR: "dist" });
-    expect(cacheRes.status).toBe(0);
-    expect(cacheRes.outputs["cache-path"]?.length).toBeGreaterThan(0);
-
+  it("builds with Node pnpm using frozen lockfile", () => {
+    const ws = copyFixture("node-pnpm");
     const res = runBundle(ws, {
       INPUT_OUTPUT_DIR: "dist",
-      INPUT_INSTALL_COMMAND: "bun install",
-      PAGES_BASE: "/bun-demo/",
+      INPUT_INSTALL_COMMAND: "pnpm install",
+      PAGES_BASE: "/pnpm-demo/",
     });
     expect(res.status).toBe(0);
     expect(res.outputs["output-dir"]).toBe("dist");
-    expect(res.outputs["package-manager"]).toBe("bun");
-    expect(readFileSync(join(ws, "dist", "index.html"), "utf8")).toContain("Built with Bun");
+    expect(res.outputs["package-manager"]).toBe("pnpm");
+    expect(readFileSync(join(ws, "dist", "index.html"), "utf8")).toContain("Built with pnpm");
+  });
+
+  it("detects package manager as bun from packageManager field", () => {
+    const ws = copyFixture("bun-app");
+    const detectRes = runBundle(ws, {
+      ACTION_PHASE: "detect",
+      INPUT_OUTPUT_DIR: "dist",
+    });
+    expect(detectRes.status).toBe(0);
+    expect(detectRes.outputs["runtime"]).toBe("node");
+    expect(detectRes.outputs["package-manager"]).toBe("bun");
+  });
+
+  it("fails on conflicting package manager evidence", () => {
+    const ws = copyFixture("conflicting-config");
+    const res = runBundle(ws, {
+      INPUT_OUTPUT_DIR: "dist",
+    });
+    expect(res.status).toBe(1);
+    expect(res.stdout + res.stderr).toContain("Conflicting package manager");
+    expect(res.outputs).toEqual({});
+  });
+
+  it("fails on multiple lockfiles", () => {
+    const ws = copyFixture("multiple-lockfiles");
+    const res = runBundle(ws, {
+      INPUT_OUTPUT_DIR: "dist",
+    });
+    expect(res.status).toBe(1);
+    expect(res.stdout + res.stderr).toContain("Multiple package manager lockfiles");
+    expect(res.outputs).toEqual({});
+  });
+
+  it("fails when no package manager is detectable", () => {
+    const ws = copyFixture("missing-config");
+    const res = runBundle(ws, {
+      INPUT_OUTPUT_DIR: "dist",
+    });
+    expect(res.status).toBe(1);
+    expect(res.stdout + res.stderr).toContain("Could not detect package manager");
+    expect(res.outputs).toEqual({});
   });
 
   it("rejects hostile output-dir traversal before writing success outputs", () => {

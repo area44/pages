@@ -1,9 +1,9 @@
-import type { BuildPlan, FrameworkMatch, PackageManager, ProjectContext } from "../types/index.js";
+import type { BuildPlan, PackageManager, ProjectContext } from "../types/index.js";
 import { PagesError } from "../core/errors.js";
 import type { Logger } from "../core/logger.js";
 import { runCommandOrThrow } from "../core/process.js";
 import { createCustomMatch } from "../adapters/custom.js";
-import { detectPrimaryFramework } from "./framework.js";
+import { detectPrimaryFramework } from "../detection/framework.js";
 
 function buildScriptInvocation(
   pm: PackageManager,
@@ -19,6 +19,11 @@ function buildScriptInvocation(
     case "bun":
       return { executable: "bun", args: ["run", scriptName], display: `bun run ${scriptName}` };
   }
+  throw new PagesError({
+    code: "INTERNAL_COMMAND_SPEC",
+    stage: "build-resolution",
+    message: `Unknown package manager "${pm}".`,
+  });
 }
 
 function buildExecInvocation(
@@ -52,9 +57,16 @@ function buildExecInvocation(
         display: `bunx ${parts.join(" ")}`,
       };
   }
+  throw new PagesError({
+    code: "INTERNAL_COMMAND_SPEC",
+    stage: "build-resolution",
+    message: `Unknown package manager "${pm}".`,
+  });
 }
 
-function throwIfUnsupportedFramework(framework: FrameworkMatch | null): void {
+function throwIfUnsupportedFramework(
+  framework: import("../types/index.js").FrameworkMatch | null,
+): void {
   if (!framework || framework.supported) {
     return;
   }
@@ -172,7 +184,6 @@ export function resolveBuildPlan(
         notes: [detectedFramework.reason],
       };
     }
-    // Ambiguous multiple static directories: allow explicit output-dir to disambiguate.
     if (outputDirInput.trim().toLowerCase() !== "auto") {
       return {
         source: "static-no-build",

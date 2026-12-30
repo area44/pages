@@ -1,11 +1,15 @@
 export type PackageManager = "pnpm" | "npm" | "yarn" | "bun";
 export type PackageManagerInput = "auto" | PackageManager;
 
-export type ActionPhase = "detect" | "cache-path" | "build";
+export type Runtime = "node" | "bun";
+export type RuntimeInput = "auto" | Runtime;
+
+export type ActionPhase = "detect" | "build";
 
 export type Stage =
   | "inputs"
   | "context"
+  | "runtime"
   | "package-manager"
   | "cache"
   | "install"
@@ -16,7 +20,8 @@ export type Stage =
   | "outputs";
 
 export interface ActionInputs {
-  nodeVersion: string;
+  nodeVersion: string | null;
+  runtime: RuntimeInput;
   packageManager: PackageManagerInput;
   installCommand: string;
   buildCommand: string;
@@ -35,6 +40,8 @@ export interface PackageJson {
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;
+  engines?: { node?: string };
+  volta?: { node?: string };
 }
 
 export interface ProjectContext {
@@ -55,6 +62,22 @@ export type LockfileEvidence = {
   filePath: string;
   location: "project" | "workspace-root";
 };
+
+export type RuntimeSource =
+  | "nvmrc"
+  | "node-version"
+  | "tool-versions"
+  | "volta"
+  | "engines"
+  | "explicit"
+  | "default";
+
+export interface RuntimeDetectionResult {
+  runtime: Runtime;
+  version: string | null;
+  source: RuntimeSource;
+  configFile: string | null;
+}
 
 export interface PackageManagerDetectionResult {
   packageManager: PackageManager;
@@ -134,19 +157,20 @@ export interface CachePlan {
 }
 
 export interface DetectionOutputs {
+  runtime: string;
+  "runtime-version": string;
   "package-manager": string;
   "package-manager-version": string;
-  "build-command": string;
-  "output-dir": string;
   "should-cache": string;
   "working-directory": string;
-  "node-version": string;
 }
 
 export interface ActionOutputs {
   "output-dir": string;
   "package-manager": PackageManager | "";
   "node-version": string;
+  runtime: Runtime;
+  "runtime-version": string;
 }
 
 export interface OutputValidationResult {

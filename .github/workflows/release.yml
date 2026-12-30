@@ -45,4 +45,4 @@ jobs:
       - name: Release Please
         uses: googleapis/release-please-action@646cc7a45a2ee0501310982f100320218868090b # v4
         with:
-          config-file: .release-please-manifest.json
+          config-file: release-please-config.json

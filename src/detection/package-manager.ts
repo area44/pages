@@ -8,7 +8,11 @@ import type {
   ProjectContext,
 } from "../types/index.js";
 import { PagesError } from "../core/errors.js";
-import { findAncestorDirs, findLockfiles } from "../project/workspace.js";
+import { findAncestorDirs, findLockfiles } from "./workspace.js";
+
+const MIN_PNPM_MAJOR = 12;
+const MIN_YARN_MAJOR = 2;
+const MIN_BUN_MAJOR = 1;
 
 export interface ParsedPackageManagerField {
   packageManager: PackageManager;
@@ -26,7 +30,7 @@ export function parsePackageManagerField(raw: string): ParsedPackageManagerField
       code: "INVALID_PACKAGE_MANAGER_FIELD",
       stage: "package-manager",
       message: `Invalid packageManager field "${trimmed}" in package.json.`,
-      remediation: 'Use the format "<name>@<version>", such as "pnpm@9.15.0" or "npm@10.9.0".',
+      remediation: 'Use the format "<name>@<version>", such as "pnpm@12.0.0" or "npm@10.9.0".',
     });
   }
 
@@ -47,6 +51,51 @@ export function parsePackageManagerField(raw: string): ParsedPackageManagerField
     version,
     raw: trimmed,
   };
+}
+
+function validatePnpmVersion(version: string | null): void {
+  if (version === null) {
+    return;
+  }
+  const major = Number.parseInt(version.split(".")[0] ?? "", 10);
+  if (Number.isNaN(major) || major < MIN_PNPM_MAJOR) {
+    throw new PagesError({
+      code: "UNSUPPORTED_PNPM_VERSION",
+      stage: "package-manager",
+      message: `pnpm version "${version}" is not supported. area44/pages requires pnpm ${MIN_PNPM_MAJOR} or newer.`,
+      remediation: `Update the packageManager field or lockfile to pnpm@${MIN_PNPM_MAJOR} or newer, or explicitly set package-manager to a supported value.`,
+    });
+  }
+}
+
+function validateYarnVersion(version: string | null): void {
+  if (version === null) {
+    return;
+  }
+  const major = Number.parseInt(version.split(".")[0] ?? "", 10);
+  if (Number.isNaN(major) || major < MIN_YARN_MAJOR) {
+    throw new PagesError({
+      code: "UNSUPPORTED_YARN_VERSION",
+      stage: "package-manager",
+      message: `Yarn version "${version}" is not supported. area44/pages requires Yarn ${MIN_YARN_MAJOR} or newer (Berry).`,
+      remediation: `Update the packageManager field or lockfile to Yarn@${MIN_YARN_MAJOR} or newer, or explicitly set package-manager to a supported value.`,
+    });
+  }
+}
+
+function validateBunVersion(version: string | null): void {
+  if (version === null) {
+    return;
+  }
+  const major = Number.parseInt(version.split(".")[0] ?? "", 10);
+  if (Number.isNaN(major) || major < MIN_BUN_MAJOR) {
+    throw new PagesError({
+      code: "UNSUPPORTED_BUN_VERSION",
+      stage: "package-manager",
+      message: `Bun version "${version}" is not supported. area44/pages requires Bun ${MIN_BUN_MAJOR} or newer.`,
+      remediation: `Update the packageManager field or lockfile to Bun@${MIN_BUN_MAJOR} or newer, or explicitly set package-manager to a supported value.`,
+    });
+  }
 }
 
 export function detectYarnGeneration(
@@ -98,30 +147,11 @@ function selectLockfileForPm(
   if (projectLevel) {
     return projectLevel;
   }
-  // Prefer text bun.lock over binary bun.lockb when both exist.
-  const textBun = matching.find((entry) => entry.fileName === "bun.lock");
-  return textBun ?? matching[0]!;
+  return matching[0]!;
 }
 
 export function hasProjectDependencies(context: ProjectContext): boolean {
   return context.packageJson !== null || context.workspaceRootPackageJson !== null;
-}
-
-const MIN_PNPM_MAJOR = 11;
-
-function assertPnpmVersionSupported(version: string | null): void {
-  if (version === null) {
-    return;
-  }
-  const major = Number.parseInt(version.split(".")[0] ?? "", 10);
-  if (Number.isNaN(major) || major < MIN_PNPM_MAJOR) {
-    throw new PagesError({
-      code: "UNSUPPORTED_PNPM_VERSION",
-      stage: "package-manager",
-      message: `pnpm version "${version}" is not supported. area44/pages requires pnpm ${MIN_PNPM_MAJOR} or newer.`,
-      remediation: `Update the packageManager field or lockfile to pnpm@${MIN_PNPM_MAJOR} or newer, or explicitly set package-manager to a supported value.`,
-    });
-  }
 }
 
 export function detectPackageManager(
@@ -151,9 +181,10 @@ export function detectPackageManager(
   const declaredPm = projectPm ?? rootPm;
   const lockfiles = findLockfiles(context.projectDir, context.workspaceRoot);
 
-  // Deduplicate distinct package managers found via lockfiles.
-  const lockfilePms = [...new Set(lockfiles.map((l) => l.packageManager))];
-  const lockfileSummary = lockfiles.map((l) => `${l.fileName} (${l.location})`).join(", ");
+  const lockfilePms = [...new Set(lockfiles.map((l: LockfileEvidence) => l.packageManager))];
+  const lockfileSummary = lockfiles
+    .map((l: LockfileEvidence) => `${l.fileName} (${l.location})`)
+    .join(", ");
 
   const buildResult = (
     pm: PackageManager,
@@ -162,7 +193,11 @@ export function detectPackageManager(
     warning: string | null,
   ): PackageManagerDetectionResult => {
     if (pm === "pnpm") {
-      assertPnpmVersionSupported(version);
+      validatePnpmVersion(version);
+    } else if (pm === "yarn") {
+      validateYarnVersion(version);
+    } else if (pm === "bun") {
+      validateBunVersion(version);
     }
     const chosenLockfile = selectLockfileForPm(lockfiles, pm);
     const yarnGeneration =
