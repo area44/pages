@@ -33,6 +33,17 @@ jobs:
           pnpm check:scope
 
       - name: Release Please
+        id: release
         uses: googleapis/release-please-action@646cc7a45a2ee0501310982f100320218868090b # v4
         with:
           config-file: release-please-config.json
+
+      - name: Update floating major tag
+        if: steps.release.outputs.tag_name != ''
+        run: |
+          TAG_NAME="${{ steps.release.outputs.tag_name }}"
+          MAJOR_TAG="v$(printf '%s' "$TAG_NAME" | sed 's/^v\([0-9]*\).*/\1/')"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -f "$MAJOR_TAG" "$TAG_NAME"
+          git push origin "refs/tags/$MAJOR_TAG" --force
