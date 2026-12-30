@@ -119,7 +119,9 @@ export function detectRuntime(
     }
     // node
     const version = explicitNodeVersion ?? DEFAULT_NODE_VERSION;
-    validateNodeVersion(version, null);
+    if (!version.includes("lts")) {
+      validateNodeVersion(version, null);
+    }
     return { runtime: "node", version, source: "explicit", configFile: null };
   }
 

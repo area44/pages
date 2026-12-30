@@ -168,6 +168,7 @@ export function detectPackageManager(
 
   // Conflict: both devEngines.packageManager and packageManager declared with different values.
   if (
+    explicitInput === "auto" &&
     context.packageJson?.devEngines?.packageManager &&
     context.packageJson?.packageManager &&
     context.packageJson.devEngines.packageManager !== context.packageJson.packageManager
@@ -181,8 +182,16 @@ export function detectPackageManager(
     });
   }
 
-  const projectPm = projectPmRaw ? parsePackageManagerField(projectPmRaw) : null;
-  const rootPm = rootPmRaw ? parsePackageManagerField(rootPmRaw) : null;
+  let projectPm: ParsedPackageManagerField | null = null;
+  let rootPm: ParsedPackageManagerField | null = null;
+  try {
+    projectPm = projectPmRaw ? parsePackageManagerField(projectPmRaw) : null;
+    rootPm = rootPmRaw ? parsePackageManagerField(rootPmRaw) : null;
+  } catch (error) {
+    if (explicitInput === "auto") {
+      throw error;
+    }
+  }
 
   if (projectPm && rootPm && projectPm.packageManager !== rootPm.packageManager) {
     if (explicitInput === "auto") {

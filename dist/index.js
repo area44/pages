@@ -533,7 +533,7 @@ function detectRuntime(context, explicitRuntime = "auto", explicitNodeVersion = 
 			};
 		}
 		const version = explicitNodeVersion ?? DEFAULT_NODE_VERSION;
-		validateNodeVersion(version, null);
+		if (!version.includes("lts")) validateNodeVersion(version, null);
 		return {
 			runtime: "node",
 			version,
@@ -709,14 +709,20 @@ function hasProjectDependencies(context) {
 function detectPackageManager(context, explicitInput) {
 	const projectPmRaw = context.packageJson?.devEngines?.packageManager ?? context.packageJson?.packageManager;
 	const rootPmRaw = context.isMonorepoPackage ? context.workspaceRootPackageJson?.devEngines?.packageManager ?? context.workspaceRootPackageJson?.packageManager : void 0;
-	if (context.packageJson?.devEngines?.packageManager && context.packageJson?.packageManager && context.packageJson.devEngines.packageManager !== context.packageJson.packageManager) throw new PagesError({
+	if (explicitInput === "auto" && context.packageJson?.devEngines?.packageManager && context.packageJson?.packageManager && context.packageJson.devEngines.packageManager !== context.packageJson.packageManager) throw new PagesError({
 		code: "PACKAGE_MANAGER_CONFLICT",
 		stage: "package-manager",
 		message: `Conflicting packageManager evidence: devEngines declares "${context.packageJson.devEngines.packageManager}" but packageManager declares "${context.packageJson.packageManager}".`,
 		remediation: "Align devEngines.packageManager and packageManager, or explicitly set package-manager input."
 	});
-	const projectPm = projectPmRaw ? parsePackageManagerField(projectPmRaw) : null;
-	const rootPm = rootPmRaw ? parsePackageManagerField(rootPmRaw) : null;
+	let projectPm = null;
+	let rootPm = null;
+	try {
+		projectPm = projectPmRaw ? parsePackageManagerField(projectPmRaw) : null;
+		rootPm = rootPmRaw ? parsePackageManagerField(rootPmRaw) : null;
+	} catch (error) {
+		if (explicitInput === "auto") throw error;
+	}
 	if (projectPm && rootPm && projectPm.packageManager !== rootPm.packageManager) {
 		if (explicitInput === "auto") throw new PagesError({
 			code: "PACKAGE_MANAGER_CONFLICT",
