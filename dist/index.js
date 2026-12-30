@@ -30,7 +30,6 @@ const VALID_PACKAGE_MANAGERS = /* @__PURE__ */ new Set([
 	"auto",
 	"pnpm",
 	"npm",
-	"yarn",
 	"bun"
 ]);
 const VALID_RUNTIMES = /* @__PURE__ */ new Set([
@@ -84,7 +83,7 @@ function parseInputs(env = process.env) {
 		code: "INVALID_PACKAGE_MANAGER",
 		stage: "inputs",
 		message: `Invalid package-manager input "${packageManagerRaw}".`,
-		remediation: "Set package-manager to one of: auto, pnpm, npm, yarn, bun."
+		remediation: "Set package-manager to one of: auto, pnpm, npm, bun."
 	});
 	if (!VALID_RUNTIMES.has(runtimeRaw)) throw new PagesError({
 		code: "INVALID_RUNTIME",
@@ -317,10 +316,6 @@ const LOCKFILE_CANDIDATES = [
 	{
 		fileName: "package-lock.json",
 		packageManager: "npm"
-	},
-	{
-		fileName: "yarn.lock",
-		packageManager: "yarn"
 	},
 	{
 		fileName: "bun.lock",
@@ -633,12 +628,10 @@ function detectRuntime(context, explicitRuntime = "auto", explicitNodeVersion = 
 }
 // src/detection/package-manager.ts
 const MIN_PNPM_MAJOR = 12;
-const MIN_YARN_MAJOR = 2;
 const MIN_BUN_MAJOR = 1;
 const SUPPORTED_PMS = /* @__PURE__ */ new Set([
 	"pnpm",
 	"npm",
-	"yarn",
 	"bun"
 ]);
 function parsePackageManagerField(raw) {
@@ -656,7 +649,7 @@ function parsePackageManagerField(raw) {
 		code: "UNSUPPORTED_PACKAGE_MANAGER_FIELD",
 		stage: "package-manager",
 		message: `Unsupported packageManager "${name}" declared in package.json.`,
-		remediation: "Supported package managers are: pnpm, npm, yarn, bun."
+		remediation: "Supported package managers are: pnpm, npm, bun."
 	});
 	return {
 		packageManager: name,
@@ -674,16 +667,6 @@ function validatePnpmVersion(version) {
 		remediation: `Update the packageManager field or lockfile to pnpm@${MIN_PNPM_MAJOR} or newer, or explicitly set package-manager to a supported value.`
 	});
 }
-function validateYarnVersion(version) {
-	if (version === null) return;
-	const major = Number.parseInt(version.split(".")[0] ?? "", 10);
-	if (Number.isNaN(major) || major < MIN_YARN_MAJOR) throw new PagesError({
-		code: "UNSUPPORTED_YARN_VERSION",
-		stage: "package-manager",
-		message: `Yarn version "${version}" is not supported. area44/pages requires Yarn ${MIN_YARN_MAJOR} or newer (Berry).`,
-		remediation: `Update the packageManager field or lockfile to Yarn@${MIN_YARN_MAJOR} or newer, or explicitly set package-manager to a supported value.`
-	});
-}
 function validateBunVersion(version) {
 	if (version === null) return;
 	const major = Number.parseInt(version.split(".")[0] ?? "", 10);
@@ -693,23 +676,6 @@ function validateBunVersion(version) {
 		message: `Bun version "${version}" is not supported. area44/pages requires Bun ${MIN_BUN_MAJOR} or newer.`,
 		remediation: `Update the packageManager field or lockfile to Bun@${MIN_BUN_MAJOR} or newer, or explicitly set package-manager to a supported value.`
 	});
-}
-function detectYarnGeneration(projectDir, workspaceRoot, yarnVersion) {
-	if (yarnVersion) {
-		const major = Number.parseInt(yarnVersion.split(".")[0] ?? "", 10);
-		if (!Number.isNaN(major)) return major >= 2 ? "berry" : "classic";
-	}
-	const dirs = findAncestorDirs(projectDir, workspaceRoot);
-	for (const dir of dirs) {
-		if (existsSync(join(dir, ".yarnrc.yml")) || existsSync(join(dir, ".yarn", "releases"))) return "berry";
-		const yarnLock = join(dir, "yarn.lock");
-		if (existsSync(yarnLock)) try {
-			const header = readFileSync(yarnLock, "utf8").slice(0, 512);
-			if (/__metadata:/.test(header)) return "berry";
-			if (/yarn lockfile v1/.test(header)) return "classic";
-		} catch {}
-	}
-	return "classic";
 }
 function selectLockfileForPm(evidence, pm) {
 	const matching = evidence.filter((entry) => entry.packageManager === pm);
@@ -760,17 +726,14 @@ function detectPackageManager(context, explicitInput) {
 	const lockfileSummary = lockfiles.map((l) => `${l.fileName} (${l.location})`).join(", ");
 	const buildResult = (pm, version, source, warning) => {
 		if (pm === "pnpm") validatePnpmVersion(version);
-		else if (pm === "yarn") validateYarnVersion(version);
 		else if (pm === "bun") validateBunVersion(version);
 		const chosenLockfile = selectLockfileForPm(lockfiles, pm);
-		const yarnGeneration = pm === "yarn" ? detectYarnGeneration(context.projectDir, context.workspaceRoot, version) : null;
 		return {
 			packageManager: pm,
 			version,
 			source,
 			lockfilePath: chosenLockfile?.filePath ?? null,
 			lockfileName: chosenLockfile?.fileName ?? null,
-			yarnGeneration,
 			warning
 		};
 	};
@@ -801,7 +764,7 @@ function detectPackageManager(context, explicitInput) {
 	throw new PagesError({
 		code: "PACKAGE_MANAGER_NOT_DETECTED",
 		stage: "package-manager",
-		message: "Could not detect package manager: no packageManager field or supported lockfile (pnpm-lock.yaml, package-lock.json, yarn.lock, bun.lock) was found.",
+		message: "Could not detect package manager: no packageManager field or supported lockfile (pnpm-lock.yaml, package-lock.json, bun.lock) was found.",
 		remediation: "Commit a lockfile, add a packageManager field to package.json, or set the package-manager input explicitly."
 	});
 }
@@ -907,13 +870,12 @@ function buildCacheKeys(pm, lockfilePath, nodeVersion = process.versions.node, p
 const INSTALL_SHORTHANDS = /* @__PURE__ */ new Map([
 	["pnpm install", "pnpm"],
 	["npm ci", "npm"],
-	["yarn install", "yarn"],
 	["bun install", "bun"]
 ]);
 function resolveInstallShorthand(command) {
 	return INSTALL_SHORTHANDS.get(command.trim().replace(/\s+/g, " ")) ?? null;
 }
-function buildImmutableArgs(pm, yarnGeneration) {
+function buildImmutableArgs(pm) {
 	switch (pm) {
 		case "pnpm": return {
 			executable: "pnpm",
@@ -925,17 +887,6 @@ function buildImmutableArgs(pm, yarnGeneration) {
 			args: ["ci"],
 			display: "npm ci"
 		};
-		case "yarn":
-			if (yarnGeneration === "berry") return {
-				executable: "yarn",
-				args: ["install", "--immutable"],
-				display: "yarn install --immutable"
-			};
-			return {
-				executable: "yarn",
-				args: ["install", "--frozen-lockfile"],
-				display: "yarn install --frozen-lockfile"
-			};
 		case "bun": return {
 			executable: "bun",
 			args: ["install", "--frozen-lockfile"],
@@ -968,7 +919,7 @@ function resolveInstallPlan(context, detection, installCommandInput) {
 			message: `Immutable install "${normalized}" requires a lockfile for ${shorthandPm}, but none was found in the project or workspace root.`,
 			remediation: `Commit a lockfile for ${shorthandPm} or provide an explicit custom install-command if lockfile-free install is intended.`
 		});
-		const immutable = buildImmutableArgs(shorthandPm, detection.yarnGeneration);
+		const immutable = buildImmutableArgs(shorthandPm);
 		return {
 			mode: "shorthand",
 			packageManager: shorthandPm,
@@ -985,7 +936,7 @@ function resolveInstallPlan(context, detection, installCommandInput) {
 		message: `No lockfile found for ${detection.packageManager}; refusing to run a non-reproducible install automatically.`,
 		remediation: `Commit the lockfile for ${detection.packageManager}, or explicitly provide a custom install-command.`
 	});
-	const immutable = buildImmutableArgs(detection.packageManager, detection.yarnGeneration);
+	const immutable = buildImmutableArgs(detection.packageManager);
 	return {
 		mode: "auto",
 		packageManager: detection.packageManager,
@@ -1432,11 +1383,6 @@ function buildScriptInvocation(pm, scriptName) {
 			args: ["run", scriptName],
 			display: `npm run ${scriptName}`
 		};
-		case "yarn": return {
-			executable: "yarn",
-			args: ["run", scriptName],
-			display: `yarn run ${scriptName}`
-		};
 		case "bun": return {
 			executable: "bun",
 			args: ["run", scriptName],
@@ -1465,11 +1411,6 @@ function buildExecInvocation(pm, commandLine) {
 				...parts
 			],
 			display: `npm exec -- ${parts.join(" ")}`
-		};
-		case "yarn": return {
-			executable: "yarn",
-			args: parts,
-			display: `yarn ${parts.join(" ")}`
 		};
 		case "bun": return {
 			executable: "bunx",

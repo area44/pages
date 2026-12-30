@@ -98,19 +98,6 @@ export async function resolvePackageManagerCachePath(
           args: ["config", "get", "cache"],
           display: "npm config get cache",
         };
-      case "yarn":
-        if (detection.yarnGeneration === "berry") {
-          return {
-            executable: "yarn",
-            args: ["config", "get", "cacheFolder"],
-            display: "yarn config get cacheFolder",
-          };
-        }
-        return {
-          executable: "yarn",
-          args: ["cache", "dir"],
-          display: "yarn cache dir",
-        };
       case "bun":
         return {
           executable: "bun",

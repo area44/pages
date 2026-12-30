@@ -1,5 +1,3 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import type {
   LockfileEvidence,
   PackageManager,
@@ -8,10 +6,9 @@ import type {
   ProjectContext,
 } from "@/src/types/index.js";
 import { PagesError } from "@/src/core/errors.js";
-import { findAncestorDirs, findLockfiles } from "@/src/detection/workspace.js";
+import { findLockfiles } from "@/src/detection/workspace.js";
 
 const MIN_PNPM_MAJOR = 12;
-const MIN_YARN_MAJOR = 2;
 const MIN_BUN_MAJOR = 1;
 
 export interface ParsedPackageManagerField {
@@ -20,7 +17,7 @@ export interface ParsedPackageManagerField {
   raw: string;
 }
 
-const SUPPORTED_PMS = new Set<string>(["pnpm", "npm", "yarn", "bun"]);
+const SUPPORTED_PMS = new Set<string>(["pnpm", "npm", "bun"]);
 
 export function parsePackageManagerField(raw: string): ParsedPackageManagerField {
   const trimmed = raw.trim();
@@ -42,7 +39,7 @@ export function parsePackageManagerField(raw: string): ParsedPackageManagerField
       code: "UNSUPPORTED_PACKAGE_MANAGER_FIELD",
       stage: "package-manager",
       message: `Unsupported packageManager "${name}" declared in package.json.`,
-      remediation: "Supported package managers are: pnpm, npm, yarn, bun.",
+      remediation: "Supported package managers are: pnpm, npm, bun.",
     });
   }
 
@@ -68,21 +65,6 @@ function validatePnpmVersion(version: string | null): void {
   }
 }
 
-function validateYarnVersion(version: string | null): void {
-  if (version === null) {
-    return;
-  }
-  const major = Number.parseInt(version.split(".")[0] ?? "", 10);
-  if (Number.isNaN(major) || major < MIN_YARN_MAJOR) {
-    throw new PagesError({
-      code: "UNSUPPORTED_YARN_VERSION",
-      stage: "package-manager",
-      message: `Yarn version "${version}" is not supported. area44/pages requires Yarn ${MIN_YARN_MAJOR} or newer (Berry).`,
-      remediation: `Update the packageManager field or lockfile to Yarn@${MIN_YARN_MAJOR} or newer, or explicitly set package-manager to a supported value.`,
-    });
-  }
-}
-
 function validateBunVersion(version: string | null): void {
   if (version === null) {
     return;
@@ -96,42 +78,6 @@ function validateBunVersion(version: string | null): void {
       remediation: `Update the packageManager field or lockfile to Bun@${MIN_BUN_MAJOR} or newer, or explicitly set package-manager to a supported value.`,
     });
   }
-}
-
-export function detectYarnGeneration(
-  projectDir: string,
-  workspaceRoot: string,
-  yarnVersion: string | null,
-): "classic" | "berry" {
-  if (yarnVersion) {
-    const major = Number.parseInt(yarnVersion.split(".")[0] ?? "", 10);
-    if (!Number.isNaN(major)) {
-      return major >= 2 ? "berry" : "classic";
-    }
-  }
-
-  const dirs = findAncestorDirs(projectDir, workspaceRoot);
-  for (const dir of dirs) {
-    if (existsSync(join(dir, ".yarnrc.yml")) || existsSync(join(dir, ".yarn", "releases"))) {
-      return "berry";
-    }
-    const yarnLock = join(dir, "yarn.lock");
-    if (existsSync(yarnLock)) {
-      try {
-        const header = readFileSync(yarnLock, "utf8").slice(0, 512);
-        if (/__metadata:/.test(header)) {
-          return "berry";
-        }
-        if (/yarn lockfile v1/.test(header)) {
-          return "classic";
-        }
-      } catch {
-        // Ignore read failure and fall back to classic.
-      }
-    }
-  }
-
-  return "classic";
 }
 
 function selectLockfileForPm(
@@ -237,23 +183,16 @@ export function detectPackageManager(
   ): PackageManagerDetectionResult => {
     if (pm === "pnpm") {
       validatePnpmVersion(version);
-    } else if (pm === "yarn") {
-      validateYarnVersion(version);
     } else if (pm === "bun") {
       validateBunVersion(version);
     }
     const chosenLockfile = selectLockfileForPm(lockfiles, pm);
-    const yarnGeneration =
-      pm === "yarn"
-        ? detectYarnGeneration(context.projectDir, context.workspaceRoot, version)
-        : null;
     return {
       packageManager: pm,
       version,
       source,
       lockfilePath: chosenLockfile?.filePath ?? null,
       lockfileName: chosenLockfile?.fileName ?? null,
-      yarnGeneration,
       warning,
     };
   };
@@ -311,7 +250,7 @@ export function detectPackageManager(
     code: "PACKAGE_MANAGER_NOT_DETECTED",
     stage: "package-manager",
     message:
-      "Could not detect package manager: no packageManager field or supported lockfile (pnpm-lock.yaml, package-lock.json, yarn.lock, bun.lock) was found.",
+      "Could not detect package manager: no packageManager field or supported lockfile (pnpm-lock.yaml, package-lock.json, bun.lock) was found.",
     remediation:
       "Commit a lockfile, add a packageManager field to package.json, or set the package-manager input explicitly.",
   });

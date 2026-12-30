@@ -5,7 +5,7 @@ export interface PackageManagerSetupPlan {
   pnpmVersion: string | null;
   setupBun: boolean;
   bunVersion: string | null;
-  setupNodePackageManager: boolean; // npm or yarn come with Node.js
+  setupNodePackageManager: boolean; // npm comes with Node.js
 }
 
 export function resolvePackageManagerSetupPlan(
@@ -23,8 +23,7 @@ export function resolvePackageManagerSetupPlan(
 
   const setupPnpm = detection.packageManager === "pnpm";
   const setupBun = detection.packageManager === "bun";
-  const setupNodePackageManager =
-    detection.packageManager === "npm" || detection.packageManager === "yarn";
+  const setupNodePackageManager = detection.packageManager === "npm";
 
   return {
     setupPnpm,

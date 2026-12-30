@@ -10,7 +10,6 @@ export const LOCKFILE_CANDIDATES: ReadonlyArray<{
 }> = [
   { fileName: "pnpm-lock.yaml", packageManager: "pnpm" },
   { fileName: "package-lock.json", packageManager: "npm" },
-  { fileName: "yarn.lock", packageManager: "yarn" },
   { fileName: "bun.lock", packageManager: "bun" },
 ];
 

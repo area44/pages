@@ -84,16 +84,6 @@ jobs:
           PAGES_BASE: "/pnpm-demo/"
           PAGES_URL: "https://area44.github.io"
 
-      - name: Build Node Yarn Berry fixture
-        id: yarn-build
-        uses: ./
-        with:
-          working-directory: tests/fixtures/yarn-berry
-          output-dir: dist
-        env:
-          PAGES_BASE: "/yarn-demo/"
-          PAGES_URL: "https://area44.github.io"
-
       - name: Build monorepo pnpm fixture
         id: monorepo-build
         uses: ./
@@ -166,8 +156,6 @@ jobs:
           VITE_OUT: ${{ steps.vite-build.outputs.output-dir }}
           PNPM_OUT: ${{ steps.node-pnpm-build.outputs.output-dir }}
           PNPM_PM: ${{ steps.node-pnpm-build.outputs.package-manager }}
-          YARN_OUT: ${{ steps.yarn-build.outputs.output-dir }}
-          YARN_PM: ${{ steps.yarn-build.outputs.package-manager }}
           MONO_OUT: ${{ steps.monorepo-build.outputs.output-dir }}
           MONO_PM: ${{ steps.monorepo-build.outputs.package-manager }}
           BUN_OUT: ${{ steps.bun-build.outputs.output-dir }}
@@ -177,8 +165,6 @@ jobs:
           test "$VITE_OUT" = "tests/fixtures/vite-npm/dist"
           test "$PNPM_OUT" = "tests/fixtures/node-pnpm/dist"
           test "$PNPM_PM" = "pnpm"
-          test "$YARN_OUT" = "tests/fixtures/yarn-berry/dist"
-          test "$YARN_PM" = "yarn"
           test "$MONO_OUT" = "tests/fixtures/monorepo-pnpm/apps/web/dist"
           test "$MONO_PM" = "pnpm"
           test "$BUN_OUT" = "tests/fixtures/bun-app/dist"

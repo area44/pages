@@ -12,7 +12,7 @@ All notable changes to `area44/pages` are documented in this file.
 - **Architecture:** Reorganized engine into a strict pipeline: Detect → Resolve Environment → Setup Runtime → Install → Build → Validate Output. Single invocation for build phase (detect phase for setup-time outputs).
 - **Package manager:** pnpm 12+ only. Unsupported pnpm versions fail with `UNSUPPORTED_PNPM_VERSION`. Removed support for pnpm below 12.
 - **Environment:** Removed base-path inference from `GITHUB_REPOSITORY` and `CNAME` detection. No framework configuration files are mutated.
-- **CI:** Simplified workflows. Smoke tests now run against all supported package managers (pnpm, npm, Yarn, Bun, static). Release Please replaces manual release workflow.
+- **CI:** Simplified workflows. Smoke tests now run against all supported package managers (pnpm, npm, Bun, static). Release Please replaces manual release workflow.
 - **Dependencies:** Renovate replaces Dependabot. Removed `.github/dependabot.yml`.
 
 ### Added

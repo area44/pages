@@ -209,19 +209,6 @@ describe("bundled dist/index.js integration", () => {
     expect(res.stdout + res.stderr).toContain("leaked=***");
   });
 
-  it("builds with Yarn Berry using immutable lockfile", () => {
-    const ws = copyFixture("yarn-berry");
-    const res = runBundle(ws, {
-      INPUT_OUTPUT_DIR: "dist",
-      INPUT_INSTALL_COMMAND: "yarn install",
-      PAGES_BASE: "/yarn-demo/",
-    });
-    expect(res.status).toBe(0);
-    expect(res.outputs["output-dir"]).toBe("dist");
-    expect(res.outputs["package-manager"]).toBe("yarn");
-    expect(readFileSync(join(ws, "dist", "index.html"), "utf8")).toContain("Built with Yarn");
-  });
-
   it("builds with Node pnpm using frozen lockfile", () => {
     const ws = copyFixture("node-pnpm");
     const res = runBundle(ws, {

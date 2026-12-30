@@ -27,7 +27,7 @@ flowchart TD
     D1[Parse and validate inputs]
     D2[Resolve project/monorepo context]
     D3[Detect runtime: Node.js 26+ or Bun 1.x]
-    D4[Detect package manager: pnpm 12+, npm, yarn 2+, bun]
+    D4[Detect package manager: pnpm 12+, npm, bun]
     D5[Resolve cache key outputs]
     D6[Emit detection outputs]
     end
@@ -52,7 +52,8 @@ flowchart TD
 ```
 
 There is deliberately no deployment or artifact-upload stage.
-```
+
+````
 
 ## Source layout
 
@@ -71,7 +72,7 @@ src/
   detection/
     project.ts          # Resolve workspace root and project directory
     runtime.ts          # Runtime detection (.nvmrc, .node-version, .tool-versions, volta.node, engines.node)
-    package-manager.ts  # Deterministic package manager detection (pnpm 12+, npm, yarn 2+, bun)
+    package-manager.ts  # Deterministic package manager detection (pnpm 12+, npm, bun)
     workspace.ts        # Lockfile discovery, package.json reading
     framework.ts        # Framework adapter ordering and confidence ranking
   setup/
@@ -95,7 +96,7 @@ tests/
   unit/                 # Unit tests for each module
   integration/          # Integration tests executing dist/index.js
   fixtures/             # Minimal deterministic fixture projects
-```
+````
 
 ## Module responsibilities
 
@@ -108,11 +109,11 @@ tests/
 - `core/paths`: Path containment, symlink safety, null-byte rejection.
 - `detection/project`: Resolve `working-directory` inside workspace; reject traversal and symlink escape.
 - `detection/runtime`: Detect runtime and version from `.nvmrc`, `.node-version`, `.tool-versions`, `volta.node`, `engines.node`, explicit input, or default fallback.
-- `detection/package-manager`: Deterministic detection (metadata → lockfile → explicit). Rejects conflicts and ambiguity. pnpm 12+, Yarn 2+, Bun 1.x enforced.
+- `detection/package-manager`: Deterministic detection (metadata → lockfile → explicit). Rejects conflicts and ambiguity. pnpm 12+, Bun 1.x enforced.
 - `detection/workspace`: Read `package.json`, discover lockfiles, detect workspace markers.
 - `detection/framework`: Identify candidate framework adapters by confidence.
 - `setup/runtime`: Resolve which runtimes (Node.js, Bun) need setup based on detection result.
-- `setup/package-manager`: Resolve which package managers need setup (pnpm, Bun, or none for npm/yarn).
+- `setup/package-manager`: Resolve which package managers need setup (pnpm, Bun, or none for npm).
 - `installation/dependencies`: Resolve immutable install commands (frozen-lockfile / ci / immutable / custom).
 - `build/command`: Resolve exactly one build strategy; execute it exactly once; fail on failure.
 - `pages/output-validation`: Validate output directory existence, type, non-empty, boundary containment, symlink safety.

@@ -45,16 +45,17 @@ describe("parsePackageManagerField", () => {
       version: "12.21.0",
       raw: "pnpm@12.21.0",
     });
-    expect(parsePackageManagerField("yarn@4.5.0+sha512.abcdef")).toEqual({
-      packageManager: "yarn",
-      version: "4.5.0",
-      raw: "yarn@4.5.0+sha512.abcdef",
+    expect(parsePackageManagerField("bun@1.2.3")).toEqual({
+      packageManager: "bun",
+      version: "1.2.3",
+      raw: "bun@1.2.3",
     });
   });
 
   it("rejects invalid or unsupported packageManager values", () => {
     expect(() => parsePackageManagerField("pnpm")).toThrowError(PagesError);
     expect(() => parsePackageManagerField("poetry@1.8.0")).toThrowError(PagesError);
+    expect(() => parsePackageManagerField("yarn@4.5.0")).toThrowError(PagesError);
   });
 });
 
@@ -91,7 +92,6 @@ describe("detectPackageManager", () => {
     const cases: Array<[string, string]> = [
       ["pnpm-lock.yaml", "pnpm"],
       ["package-lock.json", "npm"],
-      ["yarn.lock", "yarn"],
       ["bun.lock", "bun"],
     ];
 
@@ -148,7 +148,7 @@ describe("detectPackageManager", () => {
     const ws = makeTempDir();
     writeJson(join(ws, "package.json"), { name: "site" });
     writeFileSync(join(ws, "pnpm-lock.yaml"), "", "utf8");
-    writeFileSync(join(ws, "yarn.lock"), "", "utf8");
+    writeFileSync(join(ws, "bun.lock"), "", "utf8");
 
     const ctx = resolveProjectContext({ workingDirectory: "." }, { GITHUB_WORKSPACE: ws });
     expect(() => detectPackageManager(ctx, "auto")).toThrowError(
@@ -173,26 +173,6 @@ describe("detectPackageManager", () => {
 
     const ctx = resolveProjectContext({ workingDirectory: "." }, { GITHUB_WORKSPACE: ws });
     expectPagesError("UNSUPPORTED_PNPM_VERSION", () => detectPackageManager(ctx, "auto"));
-  });
-
-  it("distinguishes Yarn classic vs Berry", () => {
-    const classicWs = makeTempDir();
-    writeJson(join(classicWs, "package.json"), { name: "classic" });
-    writeFileSync(join(classicWs, "yarn.lock"), "# yarn lockfile v1\n", "utf8");
-    const classicCtx = resolveProjectContext(
-      { workingDirectory: "." },
-      { GITHUB_WORKSPACE: classicWs },
-    );
-    expect(detectPackageManager(classicCtx, "auto").yarnGeneration).toBe("classic");
-
-    const berryWs = makeTempDir();
-    writeJson(join(berryWs, "package.json"), { name: "berry", packageManager: "yarn@4.5.0" });
-    writeFileSync(join(berryWs, "yarn.lock"), "__metadata:\n  version: 8\n", "utf8");
-    const berryCtx = resolveProjectContext(
-      { workingDirectory: "." },
-      { GITHUB_WORKSPACE: berryWs },
-    );
-    expect(detectPackageManager(berryCtx, "auto").yarnGeneration).toBe("berry");
   });
 });
 

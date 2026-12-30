@@ -1,4 +1,4 @@
-export type PackageManager = "pnpm" | "npm" | "yarn" | "bun";
+export type PackageManager = "pnpm" | "npm" | "bun";
 export type PackageManagerInput = "auto" | PackageManager;
 
 export type Runtime = "node" | "bun";
@@ -90,7 +90,6 @@ export interface PackageManagerDetectionResult {
   source: "packageManager" | "lockfile" | "explicit" | "explicit-override";
   lockfilePath: string | null;
   lockfileName: string | null;
-  yarnGeneration: "classic" | "berry" | null;
   warning: string | null;
 }
 

@@ -42,7 +42,7 @@ If instructions conflict, stop and explain the conflict. Do not silently broaden
 - Scope: build and validate only; no deploy.
 - Stack: TypeScript, pnpm for this repository, Rolldown, Oxlint, Oxfmt, Vitest.
 - Node default: latest supported LTS selector (`lts/*`) where supported by setup tooling; allow an explicit pinned version.
-- Package managers supported: pnpm, npm, Yarn, Bun.
+- Package managers supported: pnpm, npm, Bun.
 - Detection: `packageManager` field first, then lockfiles; fail on conflicting or ambiguous evidence.
 - Build resolution: explicit `build-command`, then `package.json` build script, then a supported framework adapter; do not guess.
 - Monorepo: supported through explicit `working-directory`, with workspace-root awareness for lockfiles.

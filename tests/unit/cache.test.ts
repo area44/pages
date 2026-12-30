@@ -46,7 +46,6 @@ describe("cache planning", () => {
       source: "packageManager" as const,
       lockfilePath: lock,
       lockfileName: "pnpm-lock.yaml",
-      yarnGeneration: null,
       warning: null,
     };
 

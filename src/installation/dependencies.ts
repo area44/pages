@@ -9,7 +9,6 @@ import { PagesError } from "@/src/core/errors.js";
 const INSTALL_SHORTHANDS = new Map<string, PackageManager>([
   ["pnpm install", "pnpm"],
   ["npm ci", "npm"],
-  ["yarn install", "yarn"],
   ["bun install", "bun"],
 ]);
 
@@ -17,10 +16,11 @@ export function resolveInstallShorthand(command: string): PackageManager | null 
   return INSTALL_SHORTHANDS.get(command.trim().replace(/\s+/g, " ")) ?? null;
 }
 
-function buildImmutableArgs(
-  pm: PackageManager,
-  yarnGeneration: "classic" | "berry" | null,
-): { executable: string; args: string[]; display: string } {
+function buildImmutableArgs(pm: PackageManager): {
+  executable: string;
+  args: string[];
+  display: string;
+} {
   switch (pm) {
     case "pnpm":
       return {
@@ -33,19 +33,6 @@ function buildImmutableArgs(
         executable: "npm",
         args: ["ci"],
         display: "npm ci",
-      };
-    case "yarn":
-      if (yarnGeneration === "berry") {
-        return {
-          executable: "yarn",
-          args: ["install", "--immutable"],
-          display: "yarn install --immutable",
-        };
-      }
-      return {
-        executable: "yarn",
-        args: ["install", "--frozen-lockfile"],
-        display: "yarn install --frozen-lockfile",
       };
     case "bun":
       return {
@@ -95,7 +82,7 @@ export function resolveInstallPlan(
       });
     }
 
-    const immutable = buildImmutableArgs(shorthandPm, detection.yarnGeneration);
+    const immutable = buildImmutableArgs(shorthandPm);
     return {
       mode: "shorthand",
       packageManager: shorthandPm,
@@ -116,7 +103,7 @@ export function resolveInstallPlan(
     });
   }
 
-  const immutable = buildImmutableArgs(detection.packageManager, detection.yarnGeneration);
+  const immutable = buildImmutableArgs(detection.packageManager);
   return {
     mode: "auto",
     packageManager: detection.packageManager,

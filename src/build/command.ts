@@ -14,8 +14,6 @@ function buildScriptInvocation(
       return { executable: "pnpm", args: ["run", scriptName], display: `pnpm run ${scriptName}` };
     case "npm":
       return { executable: "npm", args: ["run", scriptName], display: `npm run ${scriptName}` };
-    case "yarn":
-      return { executable: "yarn", args: ["run", scriptName], display: `yarn run ${scriptName}` };
     case "bun":
       return { executable: "bun", args: ["run", scriptName], display: `bun run ${scriptName}` };
   }
@@ -43,12 +41,6 @@ function buildExecInvocation(
         executable: "npm",
         args: ["exec", "--", ...parts],
         display: `npm exec -- ${parts.join(" ")}`,
-      };
-    case "yarn":
-      return {
-        executable: "yarn",
-        args: parts,
-        display: `yarn ${parts.join(" ")}`,
       };
     case "bun":
       return {

@@ -6,7 +6,7 @@ import type {
 } from "@/src/types/index.js";
 import { PagesError } from "@/src/core/errors.js";
 
-const VALID_PACKAGE_MANAGERS = new Set<PackageManagerInput>(["auto", "pnpm", "npm", "yarn", "bun"]);
+const VALID_PACKAGE_MANAGERS = new Set<PackageManagerInput>(["auto", "pnpm", "npm", "bun"]);
 const VALID_RUNTIMES = new Set<RuntimeInput>(["auto", "node", "bun"]);
 const VALID_PHASES = new Set<ActionPhase>(["detect", "build"]);
 
@@ -68,7 +68,7 @@ export function parseInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs 
       code: "INVALID_PACKAGE_MANAGER",
       stage: "inputs",
       message: `Invalid package-manager input "${packageManagerRaw}".`,
-      remediation: "Set package-manager to one of: auto, pnpm, npm, yarn, bun.",
+      remediation: "Set package-manager to one of: auto, pnpm, npm, bun.",
     });
   }
 

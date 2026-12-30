@@ -36,22 +36,6 @@ describe("resolveInstallPlan", () => {
       "ci",
     ]);
 
-    const yarnClassicCtx = makeProject({
-      "package.json": "{}",
-      "yarn.lock": "# yarn lockfile v1\n",
-    });
-    expect(
-      resolveInstallPlan(yarnClassicCtx, detectPackageManager(yarnClassicCtx, "auto"), "auto").args,
-    ).toEqual(["install", "--frozen-lockfile"]);
-
-    const yarnBerryCtx = makeProject({
-      "package.json": JSON.stringify({ packageManager: "yarn@4.5.0" }),
-      "yarn.lock": "__metadata:\n  version: 8\n",
-    });
-    expect(
-      resolveInstallPlan(yarnBerryCtx, detectPackageManager(yarnBerryCtx, "auto"), "auto").args,
-    ).toEqual(["install", "--immutable"]);
-
     const bunCtx = makeProject({ "package.json": "{}", "bun.lock": "{}" });
     expect(resolveInstallPlan(bunCtx, detectPackageManager(bunCtx, "auto"), "auto").args).toEqual([
       "install",

@@ -26,7 +26,7 @@ The project may understand Project Pages and User/Organization Pages base-path c
 - Auto-detect package manager from `packageManager` field, lockfile, or workspace config.
 - Fail-closed on conflicts: mismatched packageManager vs lockfile, multiple lockfiles, invalid runtime, missing lockfile, missing runtime.
 - Independent Node.js and Bun runtime setup regardless of package manager.
-- pnpm 12+, Yarn 2+ (Berry), Bun 1.x, npm supported.
+- pnpm 12+, Bun 1.x, npm supported.
 - Explicit overrides for non-standard projects.
 - Support monorepos via `working-directory`.
 - Safe, deterministic dependency installation where lockfiles permit.
@@ -58,16 +58,16 @@ No other environment variables are part of the public interface.
 
 ### Action inputs
 
-| Input               | Default | Accepted values                                                                 |
-| ------------------- | ------- | ------------------------------------------------------------------------------- |
-| `node-version`      | `auto`  | `auto`, or explicit Node.js version selector                                    |
-| `runtime`           | `auto`  | `auto`, `node`, `bun`                                                           |
-| `package-manager`   | `auto`  | `auto`, `pnpm`, `npm`, `yarn`, `bun`                                            |
-| `install-command`   | `auto`  | `auto`, `pnpm install`, `npm ci`, `yarn install`, `bun install`, custom command |
-| `build-command`     | `auto`  | `auto` or custom command                                                        |
-| `output-dir`        | `auto`  | `auto` or path subject to workspace boundary validation                         |
-| `working-directory` | `.`     | Project directory relative to workspace                                         |
-| `cache`             | `true`  | `true`, `false`                                                                 |
+| Input               | Default | Accepted values                                                 |
+| ------------------- | ------- | --------------------------------------------------------------- |
+| `node-version`      | `auto`  | `auto`, or explicit Node.js version selector                    |
+| `runtime`           | `auto`  | `auto`, `node`, `bun`                                           |
+| `package-manager`   | `auto`  | `auto`, `pnpm`, `npm`, `bun`                                    |
+| `install-command`   | `auto`  | `auto`, `pnpm install`, `npm ci`, `bun install`, custom command |
+| `build-command`     | `auto`  | `auto` or custom command                                        |
+| `output-dir`        | `auto`  | `auto` or path subject to workspace boundary validation         |
+| `working-directory` | `.`     | Project directory relative to workspace                         |
+| `cache`             | `true`  | `true`, `false`                                                 |
 
 ### Action outputs
 
@@ -85,7 +85,7 @@ No `page_url`, deployment ID, or artifact ID output.
 
 - `src/detection/project.ts` — project context and working-directory resolution
 - `src/detection/runtime.ts` — runtime detection (`.nvmrc`, `.node-version`, `.tool-versions`, `volta.node`, `engines.node`)
-- `src/detection/package-manager.ts` — package manager detection (pnpm 12+, Yarn 2+, Bun 1.x, npm)
+- `src/detection/package-manager.ts` — package manager detection (pnpm 12+, Bun 1.x, npm)
 - `src/detection/workspace.ts` — workspace and lockfile discovery
 - `src/setup/runtime.ts` — runtime setup plan resolution
 - `src/setup/package-manager.ts` — package manager setup plan resolution
@@ -122,10 +122,9 @@ Recognized lockfiles:
 
 - pnpm: `pnpm-lock.yaml`
 - npm: `package-lock.json`
-- Yarn: `yarn.lock`
 - Bun: `bun.lock`
 
-Minimum versions: pnpm 12+, Yarn 2+ (Berry), Bun 1.x.
+Minimum versions: pnpm 12+, Bun 1.x.
 
 ### Fail-closed validation
 
@@ -142,8 +141,7 @@ Minimum versions: pnpm 12+, Yarn 2+ (Berry), Bun 1.x.
 - Never update lockfiles automatically.
 - pnpm: `pnpm install --frozen-lockfile`
 - npm: `npm ci`
-- Yarn Classic: `yarn install --frozen-lockfile`
-- Yarn Berry: `yarn install --immutable`
+
 - Bun: `bun install --frozen-lockfile`
 - Custom install command takes precedence over automatic command selection.
 - A failed install is a hard failure; no fallback package manager.
@@ -232,7 +230,7 @@ Neither variable is auto-generated or inferred. Missing values are treated as un
 
 ## 14. CI
 
-- Node 26, pnpm 12+, Bun 1.x, Yarn 2+ (Berry).
+- Node 26, pnpm 12+, Bun 1.x.
 - TypeScript type checking.
 - Oxlint.
 - Oxfmt check.
@@ -247,7 +245,7 @@ Neither variable is auto-generated or inferred. Missing values are treated as un
 
 - One action invocation can build a conventional Vite project with sensible defaults.
 - Build-only mode is the only mode.
-- pnpm 12+, npm, Yarn 2+, Bun 1.x are supported.
+- pnpm 12+, npm, Bun 1.x are supported.
 - Static projects work without unnecessary runtime setup.
 - Monorepo working directory is supported.
 - Ambiguous/conflicting detection fails clearly.

@@ -16,11 +16,11 @@ inputs:
     required: false
     default: "auto"
   package-manager:
-    description: "Package manager to use: auto, pnpm, npm, yarn, or bun."
+    description: "Package manager to use: auto, pnpm, npm, or bun."
     required: false
     default: "auto"
   install-command:
-    description: "Install strategy: auto, a supported shorthand (pnpm install, npm ci, yarn install, bun install), or a custom shell command."
+    description: "Install strategy: auto, a supported shorthand (pnpm install, npm ci, bun install), or a custom shell command."
     required: false
     default: "auto"
   build-command:
@@ -84,7 +84,7 @@ runs:
         install: false
 
     - name: Setup Node.js
-      if: (steps.detect.outputs.package-manager == 'npm' || steps.detect.outputs.package-manager == 'yarn') && steps.detect.outputs.runtime == 'node'
+      if: steps.detect.outputs.package-manager == 'npm' && steps.detect.outputs.runtime == 'node'
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: ${{ steps.detect.outputs.runtime-version || inputs.node-version }}
@@ -107,7 +107,6 @@ runs:
         case "$PM" in
           pnpm) echo "cache-path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT" ;;
           npm) echo "cache-path=$(npm config get cache)" >> "$GITHUB_OUTPUT" ;;
-          yarn) echo "cache-path=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT" ;;
           bun) echo "cache-path=$(bun pm cache)" >> "$GITHUB_OUTPUT" ;;
         esac
 
