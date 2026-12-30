@@ -1,2 +1,8 @@
 # pages
-Actions for GitHub Pages
+
+A public GitHub Composite Action that builds static websites.
+
+
+## License
+
+[MIT](LICENSE).
