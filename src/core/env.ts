@@ -1,6 +1,6 @@
-import { exportEnv } from "./outputs.js";
-import { PagesError } from "./errors.js";
-import type { PagesEnv } from "../types/index.js";
+import { exportEnv } from "@/src/core/outputs.js";
+import { PagesError } from "@/src/core/errors.js";
+import type { PagesEnv } from "@/src/types/index.js";
 
 const ENV_BASE = "PAGES_BASE";
 const ENV_URL = "PAGES_URL";

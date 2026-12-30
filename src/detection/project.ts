@@ -1,14 +1,14 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import type { ActionInputs, ProjectContext } from "../types/index.js";
-import { PagesError } from "../core/errors.js";
+import type { ActionInputs, ProjectContext } from "@/src/types/index.js";
+import { PagesError } from "@/src/core/errors.js";
 import {
   isSameOrInside,
   resolveSafeRealPath,
   resolveWithinBoundary,
   toPosixPath,
-} from "../core/paths.js";
-import { readPackageJson } from "./workspace.js";
+} from "@/src/core/paths.js";
+import { readPackageJson } from "@/src/detection/workspace.js";
 
 export function resolveProjectContext(
   inputs: Pick<ActionInputs, "workingDirectory">,

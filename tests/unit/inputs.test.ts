@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseInputs, parsePhase } from "../../src/core/inputs.js";
-import { PagesError } from "../../src/core/errors.js";
+import { parseInputs, parsePhase } from "@/src/core/inputs.js";
+import { PagesError } from "@/src/core/errors.js";
 
 describe("parseInputs", () => {
   it("returns documented defaults when env vars are unset", () => {

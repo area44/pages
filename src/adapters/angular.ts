@@ -1,12 +1,12 @@
 import { join } from "node:path";
-import type { FrameworkMatch, ProjectContext } from "../types/index.js";
+import type { FrameworkMatch, ProjectContext } from "@/src/types/index.js";
 import {
   findConfigFile,
   hasDependency,
   readTextSafe,
   sanitizeStaticOutputDir,
   type FrameworkAdapter,
-} from "./types.js";
+} from "@/src/adapters/types.js";
 
 interface AngularConfig {
   defaultProject?: string;

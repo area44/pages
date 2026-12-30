@@ -5,8 +5,8 @@ import type {
   PackageManager,
   PackageManagerDetectionResult,
   ProjectContext,
-} from "../types/index.js";
-import { runCommand } from "../core/process.js";
+} from "@/src/types/index.js";
+import { runCommand } from "@/src/core/process.js";
 
 export function hashLockfile(lockfilePath: string): string {
   const content = readFileSync(lockfilePath);

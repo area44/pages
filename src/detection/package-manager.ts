@@ -6,9 +6,9 @@ import type {
   PackageManagerDetectionResult,
   PackageManagerInput,
   ProjectContext,
-} from "../types/index.js";
-import { PagesError } from "../core/errors.js";
-import { findAncestorDirs, findLockfiles } from "./workspace.js";
+} from "@/src/types/index.js";
+import { PagesError } from "@/src/core/errors.js";
+import { findAncestorDirs, findLockfiles } from "@/src/detection/workspace.js";
 
 const MIN_PNPM_MAJOR = 12;
 const MIN_YARN_MAJOR = 2;
@@ -158,10 +158,28 @@ export function detectPackageManager(
   context: ProjectContext,
   explicitInput: PackageManagerInput,
 ): PackageManagerDetectionResult {
-  const projectPmRaw = context.packageJson?.packageManager;
+  // Prefer devEngines.packageManager when present, fall back to packageManager field.
+  const projectPmRaw =
+    context.packageJson?.devEngines?.packageManager ?? context.packageJson?.packageManager;
   const rootPmRaw = context.isMonorepoPackage
-    ? context.workspaceRootPackageJson?.packageManager
+    ? (context.workspaceRootPackageJson?.devEngines?.packageManager ??
+      context.workspaceRootPackageJson?.packageManager)
     : undefined;
+
+  // Conflict: both devEngines.packageManager and packageManager declared with different values.
+  if (
+    context.packageJson?.devEngines?.packageManager &&
+    context.packageJson?.packageManager &&
+    context.packageJson.devEngines.packageManager !== context.packageJson.packageManager
+  ) {
+    throw new PagesError({
+      code: "PACKAGE_MANAGER_CONFLICT",
+      stage: "package-manager",
+      message: `Conflicting packageManager evidence: devEngines declares "${context.packageJson.devEngines.packageManager}" but packageManager declares "${context.packageJson.packageManager}".`,
+      remediation:
+        "Align devEngines.packageManager and packageManager, or explicitly set package-manager input.",
+    });
+  }
 
   const projectPm = projectPmRaw ? parsePackageManagerField(projectPmRaw) : null;
   const rootPm = rootPmRaw ? parsePackageManagerField(rootPmRaw) : null;

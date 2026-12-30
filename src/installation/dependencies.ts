@@ -3,8 +3,8 @@ import type {
   PackageManager,
   PackageManagerDetectionResult,
   ProjectContext,
-} from "../types/index.js";
-import { PagesError } from "../core/errors.js";
+} from "@/src/types/index.js";
+import { PagesError } from "@/src/core/errors.js";
 
 const INSTALL_SHORTHANDS = new Map<string, PackageManager>([
   ["pnpm install", "pnpm"],

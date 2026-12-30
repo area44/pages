@@ -1,19 +1,22 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ActionOutputs, PackageManagerDetectionResult } from "./types/index.js";
-import { isPagesError } from "./core/errors.js";
-import { parseInputs, parsePhase } from "./core/inputs.js";
-import { createLogger } from "./core/logger.js";
-import { setOutputs } from "./core/outputs.js";
-import { readPagesEnv, exportPagesEnv } from "./core/env.js";
-import { resolveProjectContext } from "./detection/project.js";
-import { detectRuntime } from "./detection/runtime.js";
-import { detectPackageManager, hasProjectDependencies } from "./detection/package-manager.js";
-import { buildCacheKeys } from "./pages/cache.js";
-import { resolveInstallPlan } from "./installation/dependencies.js";
-import { runInstall } from "./install/installer.js";
-import { resolveBuildPlan, runBuild } from "./build/command.js";
-import { resolveExpectedOutputDir, validateOutputDirectory } from "./pages/output-validation.js";
+import type { ActionOutputs, PackageManagerDetectionResult } from "@/src/types/index.js";
+import { isPagesError } from "@/src/core/errors.js";
+import { parseInputs, parsePhase } from "@/src/core/inputs.js";
+import { createLogger } from "@/src/core/logger.js";
+import { setOutputs } from "@/src/core/outputs.js";
+import { readPagesEnv, exportPagesEnv } from "@/src/core/env.js";
+import { resolveProjectContext } from "@/src/detection/project.js";
+import { detectRuntime } from "@/src/detection/runtime.js";
+import { detectPackageManager, hasProjectDependencies } from "@/src/detection/package-manager.js";
+import { buildCacheKeys } from "@/src/pages/cache.js";
+import { resolveInstallPlan } from "@/src/installation/dependencies.js";
+import { runInstall } from "@/src/install/installer.js";
+import { resolveBuildPlan, runBuild } from "@/src/build/command.js";
+import {
+  resolveExpectedOutputDir,
+  validateOutputDirectory,
+} from "@/src/pages/output-validation.js";
 
 function tryDetectPackageManager(
   inputs: ReturnType<typeof parseInputs>,
@@ -36,7 +39,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
   const inputs = parseInputs(env);
   const context = resolveProjectContext(inputs, env);
 
-  const runtimeDetection = detectRuntime(context, inputs.nodeVersion);
+  const runtimeDetection = detectRuntime(context, inputs.runtime, inputs.nodeVersion);
   const pmDetection = tryDetectPackageManager(inputs, context);
 
   // Validate runtime and package manager compatibility

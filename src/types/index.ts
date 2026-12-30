@@ -42,6 +42,7 @@ export interface PackageJson {
   peerDependencies?: Record<string, string>;
   engines?: { node?: string };
   volta?: { node?: string };
+  devEngines?: { runtime?: string; packageManager?: string };
 }
 
 export interface ProjectContext {
@@ -69,6 +70,7 @@ export type RuntimeSource =
   | "tool-versions"
   | "volta"
   | "engines"
+  | "devEngines"
   | "explicit"
   | "default";
 

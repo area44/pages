@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { FrameworkMatch, ProjectContext } from "../types/index.js";
+import type { FrameworkMatch, ProjectContext } from "@/src/types/index.js";
 
 export interface FrameworkAdapter {
   id: FrameworkMatch["id"];

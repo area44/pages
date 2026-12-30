@@ -520,7 +520,36 @@ function readToolVersions(projectDir) {
 		return null;
 	}
 }
-function detectRuntime(context, explicitInput) {
+function detectRuntime(context, explicitRuntime = "auto", explicitNodeVersion = null) {
+	if (explicitRuntime !== "auto") {
+		if (explicitRuntime === "bun") {
+			const version = explicitNodeVersion ?? null;
+			if (version) validateBunVersion$1(version, null);
+			return {
+				runtime: "bun",
+				version,
+				source: "explicit",
+				configFile: null
+			};
+		}
+		const version = explicitNodeVersion ?? DEFAULT_NODE_VERSION;
+		validateNodeVersion(version, null);
+		return {
+			runtime: "node",
+			version,
+			source: "explicit",
+			configFile: null
+		};
+	}
+	const projectDevEngines = context.packageJson?.devEngines?.runtime;
+	const rootDevEngines = context.isMonorepoPackage ? context.workspaceRootPackageJson?.devEngines?.runtime : void 0;
+	const devEnginesRuntime = projectDevEngines ?? rootDevEngines;
+	if (devEnginesRuntime === "bun" || devEnginesRuntime === "node") return {
+		runtime: devEnginesRuntime === "bun" ? "bun" : "node",
+		version: null,
+		source: "devEngines",
+		configFile: "package.json"
+	};
 	const nvmrc = readNvmrc(context.projectDir);
 	if (nvmrc) {
 		validateNodeVersion(nvmrc, ".nvmrc");
@@ -579,18 +608,6 @@ function detectRuntime(context, explicitInput) {
 			message: `engines.node declares a version range "${enginesNode}" in package.json. Cannot determine exact Node.js version.`,
 			remediation: "Set the node-version input explicitly, or use an exact version in engines.node."
 		});
-	}
-	if (explicitInput && explicitInput !== "auto") {
-		const runtime = explicitInput.startsWith("bun-") || explicitInput === "bun" ? "bun" : "node";
-		const version = runtime === "bun" ? explicitInput.replace(/^bun-?/, "") : explicitInput;
-		if (runtime === "bun") validateBunVersion$1(version ?? "1", null);
-		else validateNodeVersion(version, null);
-		return {
-			runtime,
-			version: version ?? null,
-			source: "explicit",
-			configFile: null
-		};
 	}
 	return {
 		runtime: "node",
@@ -690,8 +707,14 @@ function hasProjectDependencies(context) {
 	return context.packageJson !== null || context.workspaceRootPackageJson !== null;
 }
 function detectPackageManager(context, explicitInput) {
-	const projectPmRaw = context.packageJson?.packageManager;
-	const rootPmRaw = context.isMonorepoPackage ? context.workspaceRootPackageJson?.packageManager : void 0;
+	const projectPmRaw = context.packageJson?.devEngines?.packageManager ?? context.packageJson?.packageManager;
+	const rootPmRaw = context.isMonorepoPackage ? context.workspaceRootPackageJson?.devEngines?.packageManager ?? context.workspaceRootPackageJson?.packageManager : void 0;
+	if (context.packageJson?.devEngines?.packageManager && context.packageJson?.packageManager && context.packageJson.devEngines.packageManager !== context.packageJson.packageManager) throw new PagesError({
+		code: "PACKAGE_MANAGER_CONFLICT",
+		stage: "package-manager",
+		message: `Conflicting packageManager evidence: devEngines declares "${context.packageJson.devEngines.packageManager}" but packageManager declares "${context.packageJson.packageManager}".`,
+		remediation: "Align devEngines.packageManager and packageManager, or explicitly set package-manager input."
+	});
 	const projectPm = projectPmRaw ? parsePackageManagerField(projectPmRaw) : null;
 	const rootPm = rootPmRaw ? parsePackageManagerField(rootPmRaw) : null;
 	if (projectPm && rootPm && projectPm.packageManager !== rootPm.packageManager) {
@@ -1704,7 +1727,7 @@ async function main(env = process.env) {
 	const phase = parsePhase(env);
 	const inputs = parseInputs(env);
 	const context = resolveProjectContext(inputs, env);
-	const runtimeDetection = detectRuntime(context, inputs.nodeVersion);
+	const runtimeDetection = detectRuntime(context, inputs.runtime, inputs.nodeVersion);
 	const pmDetection = tryDetectPackageManager(inputs, context);
 	if (runtimeDetection.runtime === "bun" && pmDetection?.packageManager !== "bun" && pmDetection !== null) logger.warn(`Runtime is Bun but package manager is ${pmDetection.packageManager}. Bun will be used as runtime only.`);
 	if (pmDetection?.warning) logger.warn(pmDetection.warning);

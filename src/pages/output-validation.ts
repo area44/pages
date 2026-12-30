@@ -1,13 +1,13 @@
 import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import type { BuildPlan, OutputValidationResult, ProjectContext } from "../types/index.js";
-import { PagesError } from "../core/errors.js";
+import type { BuildPlan, OutputValidationResult, ProjectContext } from "@/src/types/index.js";
+import { PagesError } from "@/src/core/errors.js";
 import {
   containsPathSegment,
   isSameOrInside,
   resolveWithinBoundary,
   toPosixPath,
-} from "../core/paths.js";
+} from "@/src/core/paths.js";
 
 export function resolveExpectedOutputDir(outputDirInput: string, buildPlan: BuildPlan): string {
   const normalized = outputDirInput.trim();

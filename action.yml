@@ -75,7 +75,16 @@ runs:
         INPUT_CACHE: ${{ inputs.cache }}
       run: node "$GITHUB_ACTION_PATH/dist/index.js"
 
+    - name: Setup pnpm
+      if: steps.detect.outputs.package-manager == 'pnpm'
+      uses: pnpm/setup@ab48ae04e3ab426a6ee9c1e34c4063ddc5db3405 # v3.2.0
+      with:
+        version: ${{ steps.detect.outputs.package-manager-version }}
+        runtime: ${{ steps.detect.outputs.runtime-version || 'lts/*' }}
+        install: false
+
     - name: Setup Node.js
+      if: (steps.detect.outputs.package-manager == 'npm' || steps.detect.outputs.package-manager == 'yarn') && steps.detect.outputs.runtime == 'node'
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: ${{ steps.detect.outputs.runtime-version || inputs.node-version }}
@@ -87,13 +96,6 @@ runs:
       with:
         bun-version: ${{ steps.detect.outputs.runtime-version || steps.detect.outputs.package-manager-version }}
         no-cache: ${{ inputs.cache == 'false' }}
-
-    - name: Setup pnpm
-      if: steps.detect.outputs.package-manager == 'pnpm'
-      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      with:
-        version: ${{ steps.detect.outputs.package-manager-version }}
-        run_install: false
 
     - name: Resolve package-manager cache path
       id: cache-dir

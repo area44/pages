@@ -1,4 +1,4 @@
-import type { FrameworkMatch, ProjectContext } from "../types/index.js";
+import type { FrameworkMatch, ProjectContext } from "@/src/types/index.js";
 import {
   findConfigFile,
   hasDependency,
@@ -6,7 +6,7 @@ import {
   readTextSafe,
   sanitizeStaticOutputDir,
   type FrameworkAdapter,
-} from "./types.js";
+} from "@/src/adapters/types.js";
 
 const VITE_CONFIGS = [
   "vite.config.ts",

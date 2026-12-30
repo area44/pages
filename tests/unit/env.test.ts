@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { readPagesEnv, buildPagesEnv } from "../../src/core/env.js";
-import { PagesError } from "../../src/core/errors.js";
+import { readPagesEnv, buildPagesEnv } from "@/src/core/env.js";
+import { PagesError } from "@/src/core/errors.js";
 
 function expectPagesError(code: string, fn: () => void): void {
   try {

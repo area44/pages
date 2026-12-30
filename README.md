@@ -26,9 +26,6 @@ jobs:
       - name: Build website
         id: pages
         uses: area44/pages@v1
-        env:
-          PAGES_BASE: /repo/
-          PAGES_URL: https://owner.github.io
 ```
 
 Pin `area44/pages` (and all third-party actions) to a full commit SHA in security-sensitive workflows.
@@ -66,29 +63,6 @@ Both values are read from the workflow environment, validated, and propagated to
 | `runtime-version` | Detected runtime version |
 
 No deployment URL, artifact ID, or deployment status output.
-
-## Supported environments
-
-| Runtime | Minimum | Detection sources |
-|---|---|---|
-| Node.js | 26 | `.nvmrc`, `.node-version`, `.tool-versions`, `volta.node`, `engines.node`, input, default (`lts/*`) |
-| Bun | 1.x | `.nvmrc`, `.node-version`, `.tool-versions`, `volta.node`, `engines.node`, input, default (`lts/*`) |
-
-| Package manager | Minimum | Lockfile | Install command |
-|---|---|---|---|
-| pnpm | 12 | `pnpm-lock.yaml` | `pnpm install --frozen-lockfile` |
-| npm | bundled | `package-lock.json` | `npm ci` |
-| Yarn | 2+ (Berry) | `yarn.lock` | `yarn install --immutable` / `--frozen-lockfile` |
-| Bun | 1.x | `bun.lock` | `bun install --frozen-lockfile` |
-
-Detection priority: `packageManager` field → lockfile → explicit input. Conflicts fail closed.
-
-## Links
-
-- [Technical specification](docs/technical-spec.md)
-- [Architecture](docs/architecture.md)
-- [Environment variables](docs/environment.md)
-- [Release Please config](release-please-config.json)
 
 ## Development
 

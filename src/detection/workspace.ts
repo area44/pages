@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import type { LockfileEvidence, PackageJson, PackageManager } from "../types/index.js";
-import { PagesError } from "../core/errors.js";
-import { isSameOrInside } from "../core/paths.js";
+import type { LockfileEvidence, PackageJson, PackageManager } from "@/src/types/index.js";
+import { PagesError } from "@/src/core/errors.js";
+import { isSameOrInside } from "@/src/core/paths.js";
 
 export const LOCKFILE_CANDIDATES: ReadonlyArray<{
   fileName: string;

@@ -1,9 +1,9 @@
-import type { BuildPlan, PackageManager, ProjectContext } from "../types/index.js";
-import { PagesError } from "../core/errors.js";
-import type { Logger } from "../core/logger.js";
-import { runCommandOrThrow } from "../core/process.js";
-import { createCustomMatch } from "../adapters/custom.js";
-import { detectPrimaryFramework } from "../detection/framework.js";
+import type { BuildPlan, PackageManager, ProjectContext } from "@/src/types/index.js";
+import { PagesError } from "@/src/core/errors.js";
+import type { Logger } from "@/src/core/logger.js";
+import { runCommandOrThrow } from "@/src/core/process.js";
+import { createCustomMatch } from "@/src/adapters/custom.js";
+import { detectPrimaryFramework } from "@/src/detection/framework.js";
 
 function buildScriptInvocation(
   pm: PackageManager,
@@ -65,7 +65,7 @@ function buildExecInvocation(
 }
 
 function throwIfUnsupportedFramework(
-  framework: import("../types/index.js").FrameworkMatch | null,
+  framework: import("@/src/types/index.js").FrameworkMatch | null,
 ): void {
   if (!framework || framework.supported) {
     return;

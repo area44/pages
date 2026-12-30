@@ -1,12 +1,12 @@
-import type { FrameworkMatch, ProjectContext } from "../types/index.js";
-import { angularAdapter } from "../adapters/angular.js";
-import { astroAdapter } from "../adapters/astro.js";
-import { nextAdapter } from "../adapters/next.js";
-import { nuxtAdapter } from "../adapters/nuxt.js";
-import { staticAdapter } from "../adapters/static.js";
-import { sveltekitAdapter } from "../adapters/sveltekit.js";
-import { viteAdapter } from "../adapters/vite.js";
-import type { FrameworkAdapter } from "../adapters/types.js";
+import type { FrameworkMatch, ProjectContext } from "@/src/types/index.js";
+import { angularAdapter } from "@/src/adapters/angular.js";
+import { astroAdapter } from "@/src/adapters/astro.js";
+import { nextAdapter } from "@/src/adapters/next.js";
+import { nuxtAdapter } from "@/src/adapters/nuxt.js";
+import { staticAdapter } from "@/src/adapters/static.js";
+import { sveltekitAdapter } from "@/src/adapters/sveltekit.js";
+import { viteAdapter } from "@/src/adapters/vite.js";
+import type { FrameworkAdapter } from "@/src/adapters/types.js";
 
 // Meta-frameworks come before Vite because SvelteKit/Astro/Nuxt projects often also depend on Vite.
 const ORDERED_ADAPTERS: ReadonlyArray<FrameworkAdapter> = [

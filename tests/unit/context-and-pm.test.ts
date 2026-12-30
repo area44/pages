@@ -2,12 +2,9 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { resolveProjectContext } from "../../src/detection/project.js";
-import {
-  detectPackageManager,
-  parsePackageManagerField,
-} from "../../src/detection/package-manager.js";
-import { PagesError } from "../../src/core/errors.js";
+import { resolveProjectContext } from "@/src/detection/project.js";
+import { detectPackageManager, parsePackageManagerField } from "@/src/detection/package-manager.js";
+import { PagesError } from "@/src/core/errors.js";
 
 function expectPagesError(code: string, fn: () => void): void {
   try {

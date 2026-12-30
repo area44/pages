@@ -3,8 +3,8 @@ import type {
   ActionPhase,
   PackageManagerInput,
   RuntimeInput,
-} from "../types/index.js";
-import { PagesError } from "./errors.js";
+} from "@/src/types/index.js";
+import { PagesError } from "@/src/core/errors.js";
 
 const VALID_PACKAGE_MANAGERS = new Set<PackageManagerInput>(["auto", "pnpm", "npm", "yarn", "bun"]);
 const VALID_RUNTIMES = new Set<RuntimeInput>(["auto", "node", "bun"]);

@@ -1,6 +1,6 @@
 import { appendFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { PagesError } from "./errors.js";
+import { PagesError } from "@/src/core/errors.js";
 
 function formatOutputEntry(name: string, value: string): string {
   if (!value.includes("\n") && !value.includes("\r")) {

@@ -1,4 +1,4 @@
-import type { PackageManagerDetectionResult } from "../types/index.js";
+import type { PackageManagerDetectionResult } from "@/src/types/index.js";
 
 export interface PackageManagerSetupPlan {
   setupPnpm: boolean;

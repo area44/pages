@@ -1,4 +1,4 @@
-import type { RuntimeDetectionResult } from "../types/index.js";
+import type { RuntimeDetectionResult } from "@/src/types/index.js";
 
 export interface RuntimeSetupPlan {
   setupNode: boolean;
