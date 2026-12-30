@@ -1,0 +1,13 @@
+{
+  "name": "fixture-bun",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*"],
+  "dependencies": {
+    "@fixture/noop": "workspace:*"
+  },
+  "scripts": {
+    "build": "node build.mjs"
+  }
+}

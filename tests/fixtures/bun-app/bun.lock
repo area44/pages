@@ -1,0 +1,18 @@
+{
+  "lockfileVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "fixture-bun",
+      "dependencies": {
+        "@fixture/noop": "workspace:*",
+      },
+    },
+    "packages/noop": {
+      "name": "@fixture/noop",
+      "version": "1.0.0",
+    },
+  },
+  "packages": {
+    "@fixture/noop": ["@fixture/noop@workspace:packages/noop"],
+  }
+}

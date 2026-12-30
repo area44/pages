@@ -1,0 +1,258 @@
+import { spawnSync } from "node:child_process";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+
+const repoRoot = resolve(import.meta.dirname, "..", "..");
+const bundlePath = join(repoRoot, "dist", "index.js");
+const fixturesRoot = join(repoRoot, "tests", "fixtures");
+
+const tempDirs: string[] = [];
+
+function makeTempDir(prefix = "area44-pages-int-"): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+function copyFixture(name: string): string {
+  const target = makeTempDir(`area44-pages-${name}-`);
+  cpSync(join(fixturesRoot, name), target, { recursive: true });
+  return target;
+}
+
+function parseOutputs(filePath: string): Record<string, string> {
+  if (!existsSync(filePath)) {
+    return {};
+  }
+  const content = readFileSync(filePath, "utf8");
+  const result: Record<string, string> = {};
+  const lines = content.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (!line) continue;
+    const heredoc = /^([A-Za-z0-9_-]+)<<(.+)$/.exec(line);
+    if (heredoc) {
+      const key = heredoc[1]!;
+      const delim = heredoc[2]!;
+      const buf: string[] = [];
+      i += 1;
+      while (i < lines.length && lines[i] !== delim) {
+        buf.push(lines[i]!);
+        i += 1;
+      }
+      result[key] = buf.join("\n");
+      continue;
+    }
+    const eq = line.indexOf("=");
+    if (eq > 0) {
+      result[line.slice(0, eq)] = line.slice(eq + 1);
+    }
+  }
+  return result;
+}
+
+function runBundle(workspace: string, extraEnv: Record<string, string> = {}) {
+  const outDir = makeTempDir("area44-pages-gh-");
+  const outputFile = join(outDir, "output");
+  const envFile = join(outDir, "env");
+  writeFileSync(outputFile, "", "utf8");
+  writeFileSync(envFile, "", "utf8");
+
+  const proc = spawnSync(process.execPath, [bundlePath], {
+    cwd: workspace,
+    env: {
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
+      GITHUB_WORKSPACE: workspace,
+      GITHUB_OUTPUT: outputFile,
+      GITHUB_ENV: envFile,
+      GITHUB_ACTIONS: "true",
+      ...extraEnv,
+    },
+    encoding: "utf8",
+  });
+
+  return {
+    status: proc.status,
+    stdout: proc.stdout,
+    stderr: proc.stderr,
+    outputs: parseOutputs(outputFile),
+    envVars: parseOutputs(envFile),
+  };
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    rmSync(tempDirs.pop()!, { recursive: true, force: true });
+  }
+});
+
+describe("bundled dist/index.js integration", () => {
+  it("builds and validates a plain static HTML site with no package.json", () => {
+    const ws = copyFixture("static-site");
+    const res = runBundle(ws, { GITHUB_REPOSITORY: "area44/static-demo" });
+
+    expect(res.status).toBe(0);
+    expect(res.outputs["output-dir"]).toBe("public");
+    expect(res.outputs["package-manager"]).toBe("");
+    expect(res.outputs["node-version"]).toBe(process.versions.node);
+    expect(res.outputs["base-path"]).toBe("/static-demo/");
+    expect(res.outputs).not.toHaveProperty("page_url");
+    expect(res.envVars.PAGES_BASE_PATH).toBe("/static-demo/");
+    expect(res.envVars.PAGES_SITE_TYPE).toBe("project");
+  });
+
+  it("installs with npm ci, runs build script, and exposes PAGES_BASE_PATH", () => {
+    const ws = copyFixture("vite-npm");
+    const res = runBundle(ws, {
+      INPUT_OUTPUT_DIR: "dist",
+      GITHUB_REPOSITORY: "area44/vite-demo",
+    });
+
+    expect(res.status).toBe(0);
+    expect(res.outputs["output-dir"]).toBe("dist");
+    expect(res.outputs["package-manager"]).toBe("npm");
+    expect(res.outputs["base-path"]).toBe("/vite-demo/");
+    expect(readFileSync(join(ws, "dist", "index.html"), "utf8")).toContain(
+      'data-base="/vite-demo/"',
+    );
+  });
+
+  it("builds monorepo package using root pnpm-lock.yaml and packageManager field", () => {
+    const ws = copyFixture("monorepo-pnpm");
+
+    const prepareRes = runBundle(ws, {
+      ACTION_PHASE: "prepare",
+      INPUT_WORKING_DIRECTORY: "apps/web",
+      INPUT_OUTPUT_DIR: "dist",
+      GITHUB_REPOSITORY: "area44/area44.github.io",
+    });
+    expect(prepareRes.status).toBe(0);
+    expect(prepareRes.outputs["package-manager"]).toBe("pnpm");
+    expect(prepareRes.outputs["package-manager-version"]).toBe("12.21.0");
+    expect(prepareRes.outputs["should-cache"]).toBe("true");
+    expect(prepareRes.outputs["lockfile-path"]).toBe(join(ws, "pnpm-lock.yaml"));
+
+    const cacheRes = runBundle(ws, {
+      ACTION_PHASE: "cache-path",
+      INPUT_WORKING_DIRECTORY: "apps/web",
+      INPUT_OUTPUT_DIR: "dist",
+    });
+    expect(cacheRes.status).toBe(0);
+    expect(cacheRes.outputs["cache-path"]?.length).toBeGreaterThan(0);
+    expect(cacheRes.outputs["cache-key"]).toContain("-pnpm-node");
+
+    const buildRes = runBundle(ws, {
+      ACTION_PHASE: "build",
+      INPUT_WORKING_DIRECTORY: "apps/web",
+      INPUT_OUTPUT_DIR: "dist",
+      GITHUB_REPOSITORY: "area44/area44.github.io",
+    });
+    expect(buildRes.status).toBe(0);
+    expect(buildRes.outputs["output-dir"]).toBe("apps/web/dist");
+    expect(buildRes.outputs["package-manager"]).toBe("pnpm");
+    expect(buildRes.outputs["base-path"]).toBe("/");
+    expect(readFileSync(join(ws, "apps", "web", "dist", "index.html"), "utf8")).toContain("user:/");
+  });
+
+  it("fails fast on unsupported Next.js SSR fixture and writes no outputs", () => {
+    const ws = copyFixture("nextjs-ssr");
+    const res = runBundle(ws);
+
+    expect(res.status).toBe(1);
+    expect(res.stdout + res.stderr).toContain("output: 'export'");
+    expect(res.outputs).toEqual({});
+  });
+
+  it("executes a failing build command exactly once with no retry", () => {
+    const ws = makeTempDir("area44-pages-noretry-");
+    const counterFile = join(ws, "attempts.txt");
+    writeFileSync(
+      join(ws, "package.json"),
+      JSON.stringify({ name: "retry-test", private: true }),
+      "utf8",
+    );
+    writeFileSync(join(ws, "package-lock.json"), JSON.stringify({ lockfileVersion: 3 }), "utf8");
+
+    const res = runBundle(ws, {
+      INPUT_INSTALL_COMMAND: "echo skip-install",
+      INPUT_BUILD_COMMAND: `node -e "const fs=require('fs');fs.appendFileSync('${counterFile.replaceAll("\\", "\\\\")}','x');process.exit(42)"`,
+      INPUT_OUTPUT_DIR: "dist",
+    });
+
+    expect(res.status).toBe(1);
+    expect(readFileSync(counterFile, "utf8")).toBe("x");
+    expect(res.stdout + res.stderr).toContain("No alternative build command was attempted");
+    expect(res.outputs).toEqual({});
+  });
+
+  it("redacts secret environment variables printed by build output", () => {
+    const ws = makeTempDir("area44-pages-secret-");
+    const secret = "super_sensitive_token_987654321";
+    mkdirSync(join(ws, "dist"), { recursive: true });
+    writeFileSync(join(ws, "dist", "index.html"), "<h1>ok</h1>", "utf8");
+
+    const res = runBundle(ws, {
+      INPUT_BUILD_COMMAND: `node -e "console.log('leaked=' + process.env.DEPLOY_API_TOKEN)"`,
+      INPUT_OUTPUT_DIR: "dist",
+      DEPLOY_API_TOKEN: secret,
+    });
+
+    expect(res.status).toBe(0);
+    expect(res.stdout + res.stderr).not.toContain(secret);
+    expect(res.stdout + res.stderr).toContain("leaked=***");
+  });
+
+  it("builds with Yarn classic using frozen lockfile", () => {
+    const ws = copyFixture("yarn-classic");
+    const cacheRes = runBundle(ws, { ACTION_PHASE: "cache-path", INPUT_OUTPUT_DIR: "dist" });
+    expect(cacheRes.status).toBe(0);
+    expect(cacheRes.outputs["cache-path"]?.length).toBeGreaterThan(0);
+
+    const res = runBundle(ws, {
+      INPUT_OUTPUT_DIR: "dist",
+      INPUT_INSTALL_COMMAND: "yarn install",
+      GITHUB_REPOSITORY: "area44/yarn-demo",
+    });
+    expect(res.status).toBe(0);
+    expect(res.outputs["output-dir"]).toBe("dist");
+    expect(res.outputs["package-manager"]).toBe("yarn");
+    expect(readFileSync(join(ws, "dist", "index.html"), "utf8")).toContain("Built with Yarn");
+  });
+
+  it("builds with Bun using frozen lockfile", () => {
+    const ws = copyFixture("bun-app");
+    const cacheRes = runBundle(ws, { ACTION_PHASE: "cache-path", INPUT_OUTPUT_DIR: "dist" });
+    expect(cacheRes.status).toBe(0);
+    expect(cacheRes.outputs["cache-path"]?.length).toBeGreaterThan(0);
+
+    const res = runBundle(ws, {
+      INPUT_OUTPUT_DIR: "dist",
+      INPUT_INSTALL_COMMAND: "bun install",
+      GITHUB_REPOSITORY: "area44/bun-demo",
+    });
+    expect(res.status).toBe(0);
+    expect(res.outputs["output-dir"]).toBe("dist");
+    expect(res.outputs["package-manager"]).toBe("bun");
+    expect(readFileSync(join(ws, "dist", "index.html"), "utf8")).toContain("Built with Bun");
+  });
+
+  it("rejects hostile output-dir traversal before writing success outputs", () => {
+    const ws = copyFixture("static-site");
+    const res = runBundle(ws, { INPUT_OUTPUT_DIR: "../../etc" });
+
+    expect(res.status).toBe(1);
+    expect(res.stdout + res.stderr).toContain("PATH_ESCAPE");
+    expect(res.outputs).toEqual({});
+  });
+});

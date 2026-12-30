@@ -1,0 +1,37 @@
+{
+  "name": "@area44/pages",
+  "version": "1.0.0",
+  "description": "Build-only GitHub Composite Action for static websites.",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/area44/pages.git"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint --deny-warnings src tests rolldown.config.ts vitest.config.ts",
+    "fmt": "oxfmt src tests rolldown.config.ts vitest.config.ts",
+    "fmt:check": "oxfmt --check src tests rolldown.config.ts vitest.config.ts",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "build": "rolldown -c rolldown.config.ts",
+    "verify:bundle": "pnpm build && git diff --exit-code -- dist/index.js",
+    "check:scope": "node scripts/check-scope.mjs",
+    "ci": "pnpm typecheck && pnpm lint && pnpm fmt:check && pnpm test && pnpm build && pnpm check:scope"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "oxfmt": "^0.85.0",
+    "oxlint": "^1.100.0",
+    "rolldown": "^1.6.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
