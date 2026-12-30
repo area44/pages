@@ -2,25 +2,54 @@
 
 ## High-level flow
 
-```text
-Caller workflow
-  └─ area44/pages Composite Action
-       ├─ Detect step
-       │   ├─ Parse and validate inputs
-       │   ├─ Resolve project/monorepo context
-       │   ├─ Detect runtime (Node.js 26+ or Bun 1.x)
-       │   ├─ Detect package manager (pnpm 12+, npm, yarn 2+, bun)
-       │   ├─ Resolve cache key outputs
-       │   └─ Emit detection outputs
-       ├─ Setup Node.js step (actions/setup-node)
-       ├─ Setup Bun step (oven-sh/setup-bun, when Bun is runtime or PM)
-       ├─ Setup pnpm step (pnpm/action-setup, when pnpm is PM)
-       ├─ Resolve package-manager cache path step (shell)
-       ├─ Cache package-manager store step (actions/cache, optional)
-       └─ Build step
-            ├─ Install dependencies (frozen/immutable lockfile)
-            ├─ Build (validated command, executed exactly once)
-            └─ Validate output (existence, directory, non-empty, containment)
+```mermaid
+flowchart TD
+    CW[Caller workflow]
+    CA[area44/pages Composite Action]
+    D[Detect step]
+    SN[Setup Node.js step]
+    SB[Setup Bun step]
+    SP[Setup pnpm step]
+    CP[Resolve package-manager cache path step]
+    CS[Cache package-manager store step]
+    B[Build step]
+
+    CW --> CA
+    CA --> D
+    D --> SN
+    D --> SB
+    D --> SP
+    D --> CP
+    D --> CS
+    D --> B
+
+    subgraph Detect
+    D1[Parse and validate inputs]
+    D2[Resolve project/monorepo context]
+    D3[Detect runtime: Node.js 26+ or Bun 1.x]
+    D4[Detect package manager: pnpm 12+, npm, yarn 2+, bun]
+    D5[Resolve cache key outputs]
+    D6[Emit detection outputs]
+    end
+    D --> D1
+    D1 --> D2
+    D2 --> D3
+    D3 --> D4
+    D4 --> D5
+    D5 --> D6
+
+    subgraph Build
+    B1[Install dependencies frozen/immutable lockfile]
+    B2[Build validated command, executed exactly once]
+    B3[Validate output existence, directory, non-empty, containment]
+    end
+    B --> B1
+    B1 --> B2
+    B2 --> B3
+
+    style CA fill:#f9f,stroke:#333,stroke-width:2px
+    style B3 fill:#fff,stroke:#333,stroke-dasharray: 5 5
+```
 
 There is deliberately no deployment or artifact-upload stage.
 ```
