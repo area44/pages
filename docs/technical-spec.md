@@ -106,7 +106,11 @@ No `page_url`, deployment ID, or artifact ID output.
 6. Explicit `node-version` input
 7. Default: `lts/*` (Node.js)
 
-Minimum: Node.js 26, Bun 1.x.
+Accepted Node.js version selectors: `26`, `26.0`, `26.0.0` (optional `v` prefix), and LTS
+selectors such as `lts/*`. Bun versions: `1`, `1.0.0`, etc.
+
+Minimum: Node.js 26, Bun 1.x. LTS selectors are accepted as-is because no numeric major
+floor can be applied to them.
 
 ### Package manager detection priority
 

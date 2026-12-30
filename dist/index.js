@@ -450,16 +450,21 @@ function resolveProjectContext(inputs, env = process.env) {
 const DEFAULT_NODE_VERSION = "lts/*";
 const MIN_NODE_MAJOR = 26;
 const MIN_BUN_MAJOR$1 = 1;
+const LTS_SELECTOR = /^lts(?:\/.*)?$/i;
+function isLtsSelector(version) {
+	return LTS_SELECTOR.test(version.trim());
+}
 function parseVersion(version) {
-	const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(version.trim());
+	const match = /^v?(\d+)(?:\.(\d+)(?:\.(\d+))?)?$/.exec(version.trim());
 	if (!match) return null;
 	return {
 		major: Number.parseInt(match[1], 10),
-		minor: Number.parseInt(match[2], 10),
-		patch: Number.parseInt(match[3], 10)
+		minor: Number.parseInt(match[2] ?? "0", 10),
+		patch: Number.parseInt(match[3] ?? "0", 10)
 	};
 }
 function validateNodeVersion(version, configFile) {
+	if (isLtsSelector(version)) return;
 	const parsed = parseVersion(version);
 	if (!parsed) throw new PagesError({
 		code: "INVALID_NODE_VERSION",
@@ -533,7 +538,7 @@ function detectRuntime(context, explicitRuntime = "auto", explicitNodeVersion = 
 			};
 		}
 		const version = explicitNodeVersion ?? DEFAULT_NODE_VERSION;
-		if (!version.includes("lts")) validateNodeVersion(version, null);
+		validateNodeVersion(version, null);
 		return {
 			runtime: "node",
 			version,
@@ -545,12 +550,21 @@ function detectRuntime(context, explicitRuntime = "auto", explicitNodeVersion = 
 	const rootDevEngines = context.isMonorepoPackage ? context.workspaceRootPackageJson?.devEngines?.runtime : void 0;
 	const devEnginesRuntime = projectDevEngines ?? rootDevEngines;
 	const devEnginesName = typeof devEnginesRuntime === "string" ? devEnginesRuntime : devEnginesRuntime?.name;
-	if (devEnginesName === "bun" || devEnginesName === "node") return {
-		runtime: devEnginesName === "bun" ? "bun" : "node",
-		version: null,
-		source: "devEngines",
-		configFile: "package.json"
-	};
+	const devEnginesVersion = typeof devEnginesRuntime === "string" ? null : devEnginesRuntime?.version ?? null;
+	if (devEnginesName === "bun" || devEnginesName === "node") {
+		const runtime = devEnginesName === "bun" ? "bun" : "node";
+		const version = devEnginesVersion;
+		if (version) {
+			if (runtime === "bun") validateBunVersion$1(version, "package.json");
+			else validateNodeVersion(version, "package.json");
+		}
+		return {
+			runtime,
+			version,
+			source: "devEngines",
+			configFile: "package.json"
+		};
+	}
 	const nvmrc = readNvmrc(context.projectDir);
 	if (nvmrc) {
 		validateNodeVersion(nvmrc, ".nvmrc");
@@ -707,7 +721,7 @@ function selectLockfileForPm(evidence, pm) {
 function hasProjectDependencies(context) {
 	const pkg = context.packageJson ?? context.workspaceRootPackageJson;
 	if (!pkg) return false;
-	return Object.keys(pkg.dependencies ?? {}).length > 0 || Object.keys(pkg.devDependencies ?? {}).length > 0 || Object.keys(pkg.peerDependencies ?? {}).length > 0 || pkg.scripts !== void 0;
+	return Object.keys(pkg.dependencies ?? {}).length > 0 || Object.keys(pkg.devDependencies ?? {}).length > 0 || Object.keys(pkg.peerDependencies ?? {}).length > 0;
 }
 function detectPackageManager(context, explicitInput) {
 	function readPmField(pkg) {

@@ -7,19 +7,30 @@ const DEFAULT_NODE_VERSION = "lts/*";
 const MIN_NODE_MAJOR = 26;
 const MIN_BUN_MAJOR = 1;
 
+// LTS selectors (e.g. "lts/*", "lts/hydrogen") are always acceptable: no
+// numeric major floor can be applied to them.
+const LTS_SELECTOR = /^lts(?:\/.*)?$/i;
+
+function isLtsSelector(version: string): boolean {
+  return LTS_SELECTOR.test(version.trim());
+}
+
 function parseVersion(version: string): { major: number; minor: number; patch: number } | null {
-  const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(version.trim());
+  const match = /^v?(\d+)(?:\.(\d+)(?:\.(\d+))?)?$/.exec(version.trim());
   if (!match) {
     return null;
   }
   return {
     major: Number.parseInt(match[1]!, 10),
-    minor: Number.parseInt(match[2]!, 10),
-    patch: Number.parseInt(match[3]!, 10),
+    minor: Number.parseInt(match[2] ?? "0", 10),
+    patch: Number.parseInt(match[3] ?? "0", 10),
   };
 }
 
 function validateNodeVersion(version: string, configFile: string | null): void {
+  if (isLtsSelector(version)) {
+    return;
+  }
   const parsed = parseVersion(version);
   if (!parsed) {
     throw new PagesError({
@@ -119,9 +130,7 @@ export function detectRuntime(
     }
     // node
     const version = explicitNodeVersion ?? DEFAULT_NODE_VERSION;
-    if (!version.includes("lts")) {
-      validateNodeVersion(version, null);
-    }
+    validateNodeVersion(version, null);
     return { runtime: "node", version, source: "explicit", configFile: null };
   }
 
@@ -133,9 +142,19 @@ export function detectRuntime(
   const devEnginesRuntime = projectDevEngines ?? rootDevEngines;
   const devEnginesName =
     typeof devEnginesRuntime === "string" ? devEnginesRuntime : devEnginesRuntime?.name;
+  const devEnginesVersion =
+    typeof devEnginesRuntime === "string" ? null : (devEnginesRuntime?.version ?? null);
   if (devEnginesName === "bun" || devEnginesName === "node") {
     const runtime = devEnginesName === "bun" ? "bun" : "node";
-    return { runtime, version: null, source: "devEngines", configFile: "package.json" };
+    const version = devEnginesVersion;
+    if (version) {
+      if (runtime === "bun") {
+        validateBunVersion(version, "package.json");
+      } else {
+        validateNodeVersion(version, "package.json");
+      }
+    }
+    return { runtime, version, source: "devEngines", configFile: "package.json" };
   }
 
   // 3. .nvmrc

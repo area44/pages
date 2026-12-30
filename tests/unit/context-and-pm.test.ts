@@ -3,7 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveProjectContext } from "@/src/detection/project.js";
-import { detectPackageManager, parsePackageManagerField } from "@/src/detection/package-manager.js";
+import {
+  detectPackageManager,
+  hasProjectDependencies,
+  parsePackageManagerField,
+} from "@/src/detection/package-manager.js";
 import { PagesError } from "@/src/core/errors.js";
 
 function expectPagesError(code: string, fn: () => void): void {
@@ -189,5 +193,55 @@ describe("detectPackageManager", () => {
       { GITHUB_WORKSPACE: berryWs },
     );
     expect(detectPackageManager(berryCtx, "auto").yarnGeneration).toBe("berry");
+  });
+});
+
+describe("hasProjectDependencies", () => {
+  it("returns false for package.json with only scripts", () => {
+    const ws = makeTempDir();
+    writeJson(join(ws, "package.json"), { name: "site", scripts: { build: "echo hi" } });
+    const ctx = resolveProjectContext({ workingDirectory: "." }, { GITHUB_WORKSPACE: ws });
+    expect(hasProjectDependencies(ctx)).toBe(false);
+  });
+
+  it("returns false for empty package.json", () => {
+    const ws = makeTempDir();
+    writeJson(join(ws, "package.json"), { name: "site" });
+    const ctx = resolveProjectContext({ workingDirectory: "." }, { GITHUB_WORKSPACE: ws });
+    expect(hasProjectDependencies(ctx)).toBe(false);
+  });
+
+  it("returns true when dependencies, devDependencies or peerDependencies exist", () => {
+    const cases: Array<Record<string, unknown>> = [
+      { dependencies: { foo: "1.0.0" } },
+      { devDependencies: { foo: "1.0.0" } },
+      { peerDependencies: { foo: "1.0.0" } },
+      { dependencies: {}, devDependencies: { foo: "1.0.0" } },
+    ];
+    for (const pkg of cases) {
+      const ws = makeTempDir();
+      writeJson(join(ws, "package.json"), { name: "site", ...pkg });
+      const ctx = resolveProjectContext({ workingDirectory: "." }, { GITHUB_WORKSPACE: ws });
+      expect(hasProjectDependencies(ctx)).toBe(true);
+    }
+  });
+
+  it("uses project's own package.json for monorepo packages (not scripts)", () => {
+    const ws = makeTempDir();
+    mkdirSync(join(ws, "app"), { recursive: true });
+    writeJson(join(ws, "package.json"), { name: "root", dependencies: { foo: "1.0.0" } });
+    writeJson(join(ws, "app", "package.json"), { name: "app", scripts: { build: "echo hi" } });
+    const ctx = resolveProjectContext({ workingDirectory: "app" }, { GITHUB_WORKSPACE: ws });
+    // hasProjectDependencies reads the project's own package.json; scripts alone don't count.
+    expect(hasProjectDependencies(ctx)).toBe(false);
+  });
+
+  it("returns true when monorepo project's own package.json has dependencies", () => {
+    const ws = makeTempDir();
+    mkdirSync(join(ws, "app"), { recursive: true });
+    writeJson(join(ws, "package.json"), { name: "root", scripts: { build: "echo hi" } });
+    writeJson(join(ws, "app", "package.json"), { name: "app", dependencies: { foo: "1.0.0" } });
+    const ctx = resolveProjectContext({ workingDirectory: "app" }, { GITHUB_WORKSPACE: ws });
+    expect(hasProjectDependencies(ctx)).toBe(true);
   });
 });

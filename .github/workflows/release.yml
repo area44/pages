@@ -27,7 +27,7 @@ jobs:
         run: |
           pnpm typecheck
           pnpm lint
-          pnpm fmt:check
+          pnpm exec oxfmt --check
           pnpm verify:bundle
           pnpm test
           pnpm check:scope

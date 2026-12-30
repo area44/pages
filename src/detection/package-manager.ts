@@ -158,8 +158,7 @@ export function hasProjectDependencies(context: ProjectContext): boolean {
   return (
     Object.keys(pkg.dependencies ?? {}).length > 0 ||
     Object.keys(pkg.devDependencies ?? {}).length > 0 ||
-    Object.keys(pkg.peerDependencies ?? {}).length > 0 ||
-    pkg.scripts !== undefined
+    Object.keys(pkg.peerDependencies ?? {}).length > 0
   );
 }
 
