@@ -705,7 +705,9 @@ function selectLockfileForPm(evidence, pm) {
 	return matching[0];
 }
 function hasProjectDependencies(context) {
-	return context.packageJson !== null || context.workspaceRootPackageJson !== null;
+	const pkg = context.packageJson ?? context.workspaceRootPackageJson;
+	if (!pkg) return false;
+	return Object.keys(pkg.dependencies ?? {}).length > 0 || Object.keys(pkg.devDependencies ?? {}).length > 0 || Object.keys(pkg.peerDependencies ?? {}).length > 0 || pkg.scripts !== void 0;
 }
 function detectPackageManager(context, explicitInput) {
 	function readPmField(pkg) {

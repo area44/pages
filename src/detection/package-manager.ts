@@ -151,7 +151,16 @@ function selectLockfileForPm(
 }
 
 export function hasProjectDependencies(context: ProjectContext): boolean {
-  return context.packageJson !== null || context.workspaceRootPackageJson !== null;
+  const pkg = context.packageJson ?? context.workspaceRootPackageJson;
+  if (!pkg) {
+    return false;
+  }
+  return (
+    Object.keys(pkg.dependencies ?? {}).length > 0 ||
+    Object.keys(pkg.devDependencies ?? {}).length > 0 ||
+    Object.keys(pkg.peerDependencies ?? {}).length > 0 ||
+    pkg.scripts !== undefined
+  );
 }
 
 export function detectPackageManager(
