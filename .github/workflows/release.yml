@@ -42,6 +42,7 @@ jobs:
         if: steps.release.outputs.tag_name != ''
         run: |
           TAG_NAME="${{ steps.release.outputs.tag_name }}"
+          git fetch origin "refs/tags/$TAG_NAME:refs/tags/$TAG_NAME" 2>/dev/null || true
           MAJOR_TAG="v$(printf '%s' "$TAG_NAME" | sed 's/^v\([0-9]*\).*/\1/')"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"

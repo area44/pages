@@ -148,10 +148,12 @@ describe("detectRuntime", () => {
     expect(result.source).toBe("engines");
   });
 
-  it("rejects engines.node version range", () => {
+  it("accepts engines.node version range and extracts minimum version", () => {
     const ws = makeTempDir();
     const ctx = makeContext(ws, null, { name: "site", engines: { node: ">=26" } });
-    expectPagesError("RUNTIME_VERSION_AMBIGUOUS", () => detectRuntime(ctx));
+    const result = detectRuntime(ctx);
+    expect(result.version).toBe("26");
+    expect(result.source).toBe("engines");
   });
 
   it("reads and validates devEngines.runtime object with name and version", () => {
@@ -229,6 +231,7 @@ describe("detectRuntime", () => {
     mkdirSync(join(ws, "app"), { recursive: true });
     writeJson(join(ws, "package.json"), {
       name: "root",
+      workspaces: ["app"],
       devEngines: { runtime: { name: "node", version: "26" } },
     });
     writeJson(join(ws, "app", "package.json"), { name: "app" });
@@ -238,13 +241,11 @@ describe("detectRuntime", () => {
     expect(result.source).toBe("devEngines");
   });
 
-  it(".nvmrc takes precedence over engines.node", () => {
+  it("detects conflict between .nvmrc and engines.node", () => {
     const ws = makeTempDir();
     writeVersionFile(ws, ".nvmrc", "26");
     const ctx = makeContext(ws, null, { name: "site", engines: { node: "16" } });
-    const result = detectRuntime(ctx);
-    expect(result.version).toBe("26");
-    expect(result.source).toBe("nvmrc");
+    expectPagesError("RUNTIME_VERSION_CONFLICT", () => detectRuntime(ctx));
   });
 
   it("accepts explicit node runtime with lts/*", () => {

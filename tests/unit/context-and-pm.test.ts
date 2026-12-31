@@ -64,7 +64,11 @@ describe("resolveProjectContext", () => {
     const ws = makeTempDir();
     const appDir = join(ws, "apps", "web");
     mkdirSync(appDir, { recursive: true });
-    writeJson(join(ws, "package.json"), { name: "root", packageManager: "pnpm@12.21.0" });
+    writeJson(join(ws, "package.json"), {
+      name: "root",
+      packageManager: "pnpm@12.21.0",
+      workspaces: ["apps/*"],
+    });
     writeJson(join(appDir, "package.json"), { name: "web" });
 
     const ctx = resolveProjectContext({ workingDirectory: "apps/web" }, { GITHUB_WORKSPACE: ws });
@@ -111,7 +115,11 @@ describe("detectPackageManager", () => {
     const ws = makeTempDir();
     const appDir = join(ws, "apps", "docs");
     mkdirSync(appDir, { recursive: true });
-    writeJson(join(ws, "package.json"), { name: "mono", packageManager: "pnpm@12.21.0" });
+    writeJson(join(ws, "package.json"), {
+      name: "mono",
+      packageManager: "pnpm@12.21.0",
+      workspaces: ["apps/*"],
+    });
     writeFileSync(join(ws, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n", "utf8");
     writeJson(join(appDir, "package.json"), { name: "docs" });
 

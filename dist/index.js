@@ -369,6 +369,14 @@ function findAncestorDirs(startDir, stopDir) {
 	}
 	return dirs;
 }
+function hasWorkspaceMarker(dir) {
+	if (existsSync(join(dir, "pnpm-workspace.yaml"))) return true;
+	const pkg = readPackageJson(join(dir, "package.json"));
+	if (!pkg) return false;
+	if (Array.isArray(pkg.workspaces) && pkg.workspaces.length > 0) return true;
+	if (pkg.workspaces && typeof pkg.workspaces === "object" && !Array.isArray(pkg.workspaces) && Array.isArray(pkg.workspaces.packages) && pkg.workspaces.packages.length > 0) return true;
+	return false;
+}
 function findLockfiles(projectDir, workspaceRoot) {
 	const dirs = findAncestorDirs(projectDir, workspaceRoot);
 	const evidence = [];
@@ -416,7 +424,7 @@ function resolveProjectContext(inputs, env = process.env) {
 		remediation: "Set working-directory to a directory, not a file."
 	});
 	const relWorkingDir = toPosixPath(relative(workspaceRoot, projectDir)) || ".";
-	const isMonorepoPackage = projectDir !== workspaceRoot;
+	const isMonorepoPackage = projectDir !== workspaceRoot && hasWorkspaceMarker(workspaceRoot);
 	const packageJsonPathCandidate = join(projectDir, "package.json");
 	const packageJson = readPackageJson(packageJsonPathCandidate);
 	const packageJsonPath = packageJson !== null ? packageJsonPathCandidate : null;
@@ -445,21 +453,17 @@ function resolveProjectContext(inputs, env = process.env) {
 const DEFAULT_NODE_VERSION = "lts/*";
 const MIN_NODE_MAJOR = 26;
 const MIN_BUN_MAJOR$1 = 1;
-const LTS_SELECTOR = /^lts(?:\/.*)?$/i;
-function isLtsSelector(version) {
-	return LTS_SELECTOR.test(version.trim());
-}
 function parseVersion(version) {
-	const match = /^v?(\d+)(?:\.(\d+)(?:\.(\d+))?)?$/.exec(version.trim());
+	const match = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(version.trim());
 	if (!match) return null;
 	return {
 		major: Number.parseInt(match[1], 10),
-		minor: Number.parseInt(match[2] ?? "0", 10),
-		patch: Number.parseInt(match[3] ?? "0", 10)
+		minor: match[2] ? Number.parseInt(match[2], 10) : 0,
+		patch: match[3] ? Number.parseInt(match[3], 10) : 0
 	};
 }
 function validateNodeVersion(version, configFile) {
-	if (isLtsSelector(version)) return;
+	if (version === "lts/*" || version === "lts") return;
 	const parsed = parseVersion(version);
 	if (!parsed) throw new PagesError({
 		code: "INVALID_NODE_VERSION",
@@ -520,6 +524,13 @@ function readToolVersions(projectDir) {
 		return null;
 	}
 }
+function extractEngineVersion(range) {
+	const trimmed = range.trim();
+	if (/^\d+(?:\.\d+){0,2}$/.test(trimmed)) return trimmed;
+	const match = /^(?:>=|>|^|~|\*)?\s*(\d+(?:\.\d+){0,2})/.exec(trimmed);
+	if (match) return match[1];
+	return null;
+}
 function detectRuntime(context, explicitRuntime = "auto", explicitNodeVersion = null) {
 	if (explicitRuntime !== "auto") {
 		if (explicitRuntime === "bun") {
@@ -537,6 +548,15 @@ function detectRuntime(context, explicitRuntime = "auto", explicitNodeVersion = 
 		return {
 			runtime: "node",
 			version,
+			source: "explicit",
+			configFile: null
+		};
+	}
+	if (explicitNodeVersion && explicitNodeVersion !== "auto") {
+		validateNodeVersion(explicitNodeVersion, "node-version input");
+		return {
+			runtime: "node",
+			version: explicitNodeVersion,
 			source: "explicit",
 			configFile: null
 		};
@@ -560,64 +580,62 @@ function detectRuntime(context, explicitRuntime = "auto", explicitNodeVersion = 
 			configFile: "package.json"
 		};
 	}
-	const nvmrc = readNvmrc(context.projectDir);
-	if (nvmrc) {
-		validateNodeVersion(nvmrc, ".nvmrc");
-		return {
-			runtime: "node",
-			version: nvmrc,
-			source: "nvmrc",
-			configFile: ".nvmrc"
-		};
-	}
-	const nodeVersionFile = readNodeVersionFile(context.projectDir);
-	if (nodeVersionFile) {
-		validateNodeVersion(nodeVersionFile, ".node-version");
-		return {
-			runtime: "node",
-			version: nodeVersionFile,
-			source: "node-version",
-			configFile: ".node-version"
-		};
-	}
-	const toolVersions = readToolVersions(context.projectDir);
-	if (toolVersions) {
-		validateNodeVersion(toolVersions, ".tool-versions");
-		return {
-			runtime: "node",
-			version: toolVersions,
-			source: "tool-versions",
-			configFile: ".tool-versions"
-		};
-	}
-	const voltaNode = context.packageJson?.volta?.node;
-	if (voltaNode) {
-		validateNodeVersion(voltaNode, "package.json (volta.node)");
-		return {
-			runtime: "node",
-			version: voltaNode,
-			source: "volta",
-			configFile: "package.json"
-		};
-	}
-	const enginesNode = context.packageJson?.engines?.node;
-	if (enginesNode) {
-		const exactMatch = /^(\d+(?:\.\d+)?(?:\.\d+)?)$/.exec(enginesNode.trim());
-		if (exactMatch) {
-			validateNodeVersion(exactMatch[1], "package.json (engines.node)");
-			return {
-				runtime: "node",
-				version: exactMatch[1],
-				source: "engines",
-				configFile: "package.json"
-			};
-		}
-		throw new PagesError({
-			code: "RUNTIME_VERSION_AMBIGUOUS",
-			stage: "runtime",
-			message: `engines.node declares a version range "${enginesNode}" in package.json. Cannot determine exact Node.js version.`,
-			remediation: "Set the node-version input explicitly, or use an exact version in engines.node."
+	const projectDir = context.projectDir;
+	const workspaceRoot = context.workspaceRoot;
+	const isMono = context.isMonorepoPackage;
+	const sources = [];
+	const nvmrc = readNvmrc(projectDir) ?? (isMono ? readNvmrc(workspaceRoot) : null);
+	if (nvmrc) sources.push({
+		file: ".nvmrc",
+		version: nvmrc
+	});
+	const nodeVersionFile = readNodeVersionFile(projectDir) ?? (isMono ? readNodeVersionFile(workspaceRoot) : null);
+	if (nodeVersionFile) sources.push({
+		file: ".node-version",
+		version: nodeVersionFile
+	});
+	const toolVersions = readToolVersions(projectDir) ?? (isMono ? readToolVersions(workspaceRoot) : null);
+	if (toolVersions) sources.push({
+		file: ".tool-versions",
+		version: toolVersions
+	});
+	const voltaNode = context.packageJson?.volta?.node ?? (isMono ? context.workspaceRootPackageJson?.volta?.node : void 0);
+	if (voltaNode) sources.push({
+		file: "package.json (volta.node)",
+		version: voltaNode
+	});
+	const enginesNodeRaw = context.packageJson?.engines?.node ?? (isMono ? context.workspaceRootPackageJson?.engines?.node : void 0);
+	if (enginesNodeRaw) {
+		const extracted = extractEngineVersion(enginesNodeRaw);
+		if (extracted) sources.push({
+			file: "package.json (engines.node)",
+			version: extracted
 		});
+	}
+	if (sources.length > 1) {
+		const majors = sources.map((s) => parseVersion(s.version)?.major);
+		if ([...new Set(majors.filter((m) => m !== void 0))].length > 1) throw new PagesError({
+			code: "RUNTIME_VERSION_CONFLICT",
+			stage: "runtime",
+			message: `Conflicting runtime versions detected: ${sources.map((s) => `${s.file}: ${s.version}`).join(", ")}.`,
+			remediation: "Align runtime version declarations across .nvmrc, .node-version, .tool-versions, volta.node, and engines.node, or set the node-version input explicitly."
+		});
+	}
+	if (sources.length > 0) {
+		const primary = sources[0];
+		validateNodeVersion(primary.version, primary.file);
+		return {
+			runtime: "node",
+			version: primary.version,
+			source: {
+				".nvmrc": "nvmrc",
+				".node-version": "node-version",
+				".tool-versions": "tool-versions",
+				"package.json (volta.node)": "volta",
+				"package.json (engines.node)": "engines"
+			}[primary.file] ?? "nvmrc",
+			configFile: primary.file
+		};
 	}
 	return {
 		runtime: "node",

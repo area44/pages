@@ -6,10 +6,8 @@ Build and maintain `area44/pages`, a public GitHub Composite Action that builds 
 
 ## Source of truth
 
-1. `docs/TECHNICAL_SPEC.md`
-2. `docs/ARCHITECTURE.md`
-3. `docs/environment.md`
-4. This file
+- `docs/` — technical specification, architecture, and environment documentation
+- This file
 
 If instructions conflict, stop and explain the conflict. Do not silently broaden scope.
 

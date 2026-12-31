@@ -60,42 +60,42 @@ There is deliberately no deployment or artifact-upload stage.
 ```text
 action.yml
 src/
-  index.ts              # Entry point: detect and build phases
+  index.ts
   core/
-    errors.ts           # Typed PagesError with code, stage, remediation
-    inputs.ts           # Parse and validate action inputs
-    logger.ts           # Actions-aware logger with secret redaction
-    outputs.ts          # GITHUB_OUTPUT / GITHUB_ENV serialization
-    env.ts              # PAGES_BASE / PAGES_URL validation and propagation
-    process.ts          # Safe child process spawning (argument arrays, no shell)
-    paths.ts            # Path containment and symlink safety
+    errors.ts
+    inputs.ts
+    logger.ts
+    outputs.ts
+    env.ts
+    process.ts
+    paths.ts
   detection/
-    project.ts          # Resolve workspace root and project directory
-    runtime.ts          # Runtime detection (.nvmrc, .node-version, .tool-versions, volta.node, engines.node)
-    package-manager.ts  # Deterministic package manager detection (pnpm 12+, npm, bun)
-    workspace.ts        # Lockfile discovery, package.json reading
-    framework.ts        # Framework adapter ordering and confidence ranking
+    project.ts
+    runtime.ts
+    package-manager.ts
+    workspace.ts
+    framework.ts
   setup/
-    runtime.ts          # Runtime setup plan resolution
-    package-manager.ts  # Package manager setup plan resolution
+    runtime.ts
+    package-manager.ts
   installation/
-    dependencies.ts     # Install plan resolution (immutable lockfile)
+    dependencies.ts
   build/
-    command.ts          # Build plan resolution and execution
+    command.ts
   pages/
-    output-validation.ts # Output directory validation
-    cache.ts            # Cache key generation
+    output-validation.ts
+    cache.ts
   adapters/
     vite.ts, astro.ts, angular.ts, sveltekit.ts, nuxt.ts, next.ts,
     static.ts, custom.ts, types.ts
   types/
-    index.ts            # Shared TypeScript types
+    index.ts
 dist/
-  index.js              # Rolldown-bundled engine (committed)
+  index.js
 tests/
-  unit/                 # Unit tests for each module
-  integration/          # Integration tests executing dist/index.js
-  fixtures/             # Minimal deterministic fixture projects
+  unit/
+  integration/
+  fixtures/
 ````
 
 ## Module responsibilities

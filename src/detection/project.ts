@@ -8,7 +8,7 @@ import {
   resolveWithinBoundary,
   toPosixPath,
 } from "@/src/core/paths.js";
-import { readPackageJson } from "@/src/detection/workspace.js";
+import { hasWorkspaceMarker, readPackageJson } from "@/src/detection/workspace.js";
 
 export function resolveProjectContext(
   inputs: Pick<ActionInputs, "workingDirectory">,
@@ -63,7 +63,7 @@ export function resolveProjectContext(
   }
 
   const relWorkingDir = toPosixPath(relative(workspaceRoot, projectDir)) || ".";
-  const isMonorepoPackage = projectDir !== workspaceRoot;
+  const isMonorepoPackage = projectDir !== workspaceRoot && hasWorkspaceMarker(workspaceRoot);
 
   const packageJsonPathCandidate = join(projectDir, "package.json");
   const packageJson = readPackageJson(packageJsonPathCandidate);
