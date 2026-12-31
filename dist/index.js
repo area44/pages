@@ -2441,7 +2441,6 @@ var import_semver = (/* @__PURE__ */ __commonJSMin(((exports, module) => {
 		rcompareIdentifiers: identifiers.rcompareIdentifiers
 	};
 })))();
-const MIN_PNPM_MAJOR = 12;
 const MIN_BUN_MAJOR = 1;
 const SUPPORTED_PMS = /* @__PURE__ */ new Set([
 	"pnpm",
@@ -2477,14 +2476,7 @@ function validatePnpmVersion(version) {
 		code: "UNSUPPORTED_PNPM_VERSION",
 		stage: "package-manager",
 		message: `Invalid pnpm version "${version}".`,
-		remediation: `Specify a valid pnpm version (e.g. 12.0.0).`
-	});
-	const major = Number.parseInt(version.split(".")[0] ?? "", 10);
-	if (Number.isNaN(major) || major < MIN_PNPM_MAJOR) throw new PagesError({
-		code: "UNSUPPORTED_PNPM_VERSION",
-		stage: "package-manager",
-		message: `pnpm version "${version}" is not supported. area44/pages requires pnpm ${MIN_PNPM_MAJOR} or newer.`,
-		remediation: `Update the packageManager field or lockfile to pnpm@${MIN_PNPM_MAJOR} or newer, or explicitly set package-manager to a supported value.`
+		remediation: "Specify a valid pnpm version (e.g. 12.0.0)."
 	});
 }
 function validateBunVersion(version) {
@@ -3540,7 +3532,7 @@ async function main(env = process.env) {
 	const pagesEnv = readPagesEnv(env);
 	if (phase === "detect") {
 		const needsInstall = pmDetection ? inputs.installCommand.toLowerCase() !== "auto" || hasProjectDependencies(context) || Boolean(pmDetection.lockfilePath) : false;
-		const needsNode = pmDetection !== null && (runtimeDetection.runtime === "node" || pmDetection.packageManager === "npm" || pmDetection.packageManager === "pnpm");
+		const needsNode = pmDetection !== null && (runtimeDetection.runtime === "node" || pmDetection.packageManager === "npm");
 		const cacheOutputs = {};
 		if (needsInstall && pmDetection && pmDetection.lockfilePath) {
 			const keys = buildCacheKeys(pmDetection.packageManager, pmDetection.lockfilePath, runtimeDetection.runtime === "node" ? runtimeDetection.version ?? process.versions.node : process.versions.node);

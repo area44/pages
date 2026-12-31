@@ -10,16 +10,6 @@ import {
 } from "@/src/detection/package-manager.js";
 import { PagesError } from "@/src/core/errors.js";
 
-function expectPagesError(code: string, fn: () => void): void {
-  try {
-    fn();
-    throw new Error("expected to throw");
-  } catch (error) {
-    expect(error).toBeInstanceOf(PagesError);
-    expect((error as PagesError).code).toBe(code);
-  }
-}
-
 const tempDirs: string[] = [];
 
 function makeTempDir(): string {
@@ -224,13 +214,15 @@ describe("detectPackageManager", () => {
     );
   });
 
-  it("fails on unsupported pnpm versions below 12", () => {
+  it("accepts pnpm versions below 12 (version support delegated to pnpm/setup)", () => {
     const ws = makeTempDir();
     writeJson(join(ws, "package.json"), { name: "site", packageManager: "pnpm@11.0.0" });
     writeFileSync(join(ws, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n", "utf8");
 
     const ctx = resolveProjectContext({ workingDirectory: "." }, { GITHUB_WORKSPACE: ws });
-    expectPagesError("UNSUPPORTED_PNPM_VERSION", () => detectPackageManager(ctx, "auto"));
+    const result = detectPackageManager(ctx, "auto");
+    expect(result.packageManager).toBe("pnpm");
+    expect(result.version).toBe("11.0.0");
   });
 });
 

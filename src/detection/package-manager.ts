@@ -9,7 +9,6 @@ import { valid } from "semver";
 import { PagesError } from "@/src/core/errors.js";
 import { findLockfiles } from "@/src/detection/workspace.js";
 
-const MIN_PNPM_MAJOR = 12;
 const MIN_BUN_MAJOR = 1;
 
 export interface ParsedPackageManagerField {
@@ -60,18 +59,10 @@ function validatePnpmVersion(version: string | null): void {
       code: "UNSUPPORTED_PNPM_VERSION",
       stage: "package-manager",
       message: `Invalid pnpm version "${version}".`,
-      remediation: `Specify a valid pnpm version (e.g. 12.0.0).`,
+      remediation: "Specify a valid pnpm version (e.g. 12.0.0).",
     });
   }
-  const major = Number.parseInt(version.split(".")[0] ?? "", 10);
-  if (Number.isNaN(major) || major < MIN_PNPM_MAJOR) {
-    throw new PagesError({
-      code: "UNSUPPORTED_PNPM_VERSION",
-      stage: "package-manager",
-      message: `pnpm version "${version}" is not supported. area44/pages requires pnpm ${MIN_PNPM_MAJOR} or newer.`,
-      remediation: `Update the packageManager field or lockfile to pnpm@${MIN_PNPM_MAJOR} or newer, or explicitly set package-manager to a supported value.`,
-    });
-  }
+  // Version support is delegated to pnpm/setup; no minimum enforced here.
 }
 
 function validateBunVersion(version: string | null): void {

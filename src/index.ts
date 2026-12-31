@@ -74,9 +74,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
 
     const needsNode =
       pmDetection !== null &&
-      (runtimeDetection.runtime === "node" ||
-        pmDetection.packageManager === "npm" ||
-        pmDetection.packageManager === "pnpm");
+      (runtimeDetection.runtime === "node" || pmDetection.packageManager === "npm");
 
     const cacheOutputs: Record<string, string> = {};
     if (needsInstall && pmDetection && pmDetection.lockfilePath) {
