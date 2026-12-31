@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { coerce, minVersion } from "semver";
+import { minVersion } from "semver";
 import type { ProjectContext, RuntimeDetectionResult, RuntimeInput } from "../types/index.js";
 import { PagesError } from "../core/errors.js";
 
@@ -12,14 +12,14 @@ function parseVersion(version: string): { major: number; minor: number; patch: n
   if (version === "lts/*" || version === "lts") {
     return null;
   }
-  const parsed = coerce(version);
-  if (!parsed) {
+  const match = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?$/.exec(version.trim());
+  if (!match) {
     return null;
   }
   return {
-    major: parsed.major,
-    minor: parsed.minor,
-    patch: parsed.patch,
+    major: Number.parseInt(match[1]!, 10),
+    minor: match[2] ? Number.parseInt(match[2], 10) : 0,
+    patch: match[3] ? Number.parseInt(match[3], 10) : 0,
   };
 }
 
@@ -116,11 +116,11 @@ function extractEngineVersion(range: string): string | null {
   if (/^\d+(?:\.\d+){0,2}$/.test(trimmed)) {
     return trimmed;
   }
-  // Range: extract minimum major via semver.minVersion (e.g. ">=26", "^26", ">=26 <27").
+  // Range: extract minimum version via semver.minVersion (e.g. ">=26", "^26", ">=26 <27").
   // minVersion returns null for ranges without a floor (e.g. ">26").
   const min = minVersion(trimmed);
   if (min) {
-    return `${min.major}`;
+    return min.version;
   }
   return null;
 }
@@ -133,11 +133,8 @@ export function detectRuntime(
   // 1. Explicit runtime input takes precedence.
   if (explicitRuntime !== "auto") {
     if (explicitRuntime === "bun") {
-      const version = explicitNodeVersion ?? null;
-      if (version) {
-        validateBunVersion(version, null);
-      }
-      return { runtime: "bun", version, source: "explicit", configFile: null };
+      // node-version input is for Node.js only; never use it as Bun version.
+      return { runtime: "bun", version: null, source: "explicit", configFile: null };
     }
     // node
     const version = explicitNodeVersion ?? DEFAULT_NODE_VERSION;

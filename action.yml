@@ -79,7 +79,6 @@ runs:
       if: steps.detect.outputs.package-manager == 'pnpm'
       uses: pnpm/setup@ab48ae04e3ab426a6ee9c1e34c4063ddc5db3405 # v3.2.0
       with:
-        version: ${{ steps.detect.outputs.package-manager-version }}
         install: false
 
     - name: Setup Node.js

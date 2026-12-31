@@ -13,6 +13,11 @@ export const LOCKFILE_CANDIDATES: ReadonlyArray<{
   { fileName: "bun.lock", packageManager: "bun" },
 ];
 
+export interface WorkspacePattern {
+  pattern: string;
+  include: boolean;
+}
+
 export function readPackageJson(packageJsonPath: string): PackageJson | null {
   if (!existsSync(packageJsonPath)) {
     return null;
@@ -132,18 +137,24 @@ function globToRegex(pattern: string): RegExp {
   return new RegExp("^" + regex + "$");
 }
 
-export function getWorkspacePatterns(workspaceRoot: string): string[] {
+export function getWorkspacePatterns(workspaceRoot: string): WorkspacePattern[] {
   const pnpmWorkspace = join(workspaceRoot, "pnpm-workspace.yaml");
   if (existsSync(pnpmWorkspace)) {
     const raw = readFileSync(pnpmWorkspace, "utf8");
-    const patterns: string[] = [];
+    const patterns: WorkspacePattern[] = [];
     const inPackages = raw.split("\n").some((line) => line.trimStart().startsWith("packages:"));
     if (inPackages) {
       for (const line of raw.split("\n")) {
         const trimmed = line.trim();
         const match = trimmed.match(/^-\s*(.+)$/);
         if (match) {
-          patterns.push(match[1]!.replace(/["']/g, ""));
+          let pattern = match[1]!.replace(/["']/g, "");
+          let include = true;
+          if (pattern.startsWith("!")) {
+            pattern = pattern.slice(1);
+            include = false;
+          }
+          patterns.push({ pattern, include });
         }
       }
     }
@@ -155,7 +166,7 @@ export function getWorkspacePatterns(workspaceRoot: string): string[] {
   const pkg = readPackageJson(join(workspaceRoot, "package.json"));
   if (pkg) {
     if (Array.isArray(pkg.workspaces)) {
-      return pkg.workspaces;
+      return pkg.workspaces.map((p) => ({ pattern: p, include: true }));
     }
     if (
       pkg.workspaces &&
@@ -163,7 +174,7 @@ export function getWorkspacePatterns(workspaceRoot: string): string[] {
       !Array.isArray(pkg.workspaces) &&
       Array.isArray(pkg.workspaces.packages)
     ) {
-      return pkg.workspaces.packages;
+      return pkg.workspaces.packages.map((p) => ({ pattern: p, include: true }));
     }
   }
 
@@ -173,7 +184,7 @@ export function getWorkspacePatterns(workspaceRoot: string): string[] {
 export function isPathInWorkspacePatterns(
   projectDir: string,
   workspaceRoot: string,
-  patterns: string[],
+  patterns: WorkspacePattern[],
 ): boolean {
   const rel = toPosixPath(resolve(projectDir))
     .replace(toPosixPath(resolve(workspaceRoot)) + "/", "")
@@ -181,7 +192,13 @@ export function isPathInWorkspacePatterns(
   if (!rel || rel === ".") {
     return false;
   }
-  return patterns.some((pattern) => globToRegex(pattern).test(rel));
+  let included = false;
+  for (const { pattern, include } of patterns) {
+    if (globToRegex(pattern).test(rel)) {
+      included = include;
+    }
+  }
+  return included;
 }
 
 export function findNearestWorkspaceRoot(startDir: string, stopDir: string): string | null {

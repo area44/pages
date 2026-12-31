@@ -412,21 +412,40 @@ function getWorkspacePatterns(workspaceRoot) {
 		const patterns = [];
 		if (raw.split("\n").some((line) => line.trimStart().startsWith("packages:"))) for (const line of raw.split("\n")) {
 			const match = line.trim().match(/^-\s*(.+)$/);
-			if (match) patterns.push(match[1].replace(/["']/g, ""));
+			if (match) {
+				let pattern = match[1].replace(/["']/g, "");
+				let include = true;
+				if (pattern.startsWith("!")) {
+					pattern = pattern.slice(1);
+					include = false;
+				}
+				patterns.push({
+					pattern,
+					include
+				});
+			}
 		}
 		if (patterns.length > 0) return patterns;
 	}
 	const pkg = readPackageJson(join(workspaceRoot, "package.json"));
 	if (pkg) {
-		if (Array.isArray(pkg.workspaces)) return pkg.workspaces;
-		if (pkg.workspaces && typeof pkg.workspaces === "object" && !Array.isArray(pkg.workspaces) && Array.isArray(pkg.workspaces.packages)) return pkg.workspaces.packages;
+		if (Array.isArray(pkg.workspaces)) return pkg.workspaces.map((p) => ({
+			pattern: p,
+			include: true
+		}));
+		if (pkg.workspaces && typeof pkg.workspaces === "object" && !Array.isArray(pkg.workspaces) && Array.isArray(pkg.workspaces.packages)) return pkg.workspaces.packages.map((p) => ({
+			pattern: p,
+			include: true
+		}));
 	}
 	return [];
 }
 function isPathInWorkspacePatterns(projectDir, workspaceRoot, patterns) {
 	const rel = toPosixPath(resolve(projectDir)).replace(toPosixPath(resolve(workspaceRoot)) + "/", "").replace(/^\/?/, "");
 	if (!rel || rel === ".") return false;
-	return patterns.some((pattern) => globToRegex(pattern).test(rel));
+	let included = false;
+	for (const { pattern, include } of patterns) if (globToRegex(pattern).test(rel)) included = include;
+	return included;
 }
 function findNearestWorkspaceRoot(startDir, stopDir) {
 	let current = resolve(startDir);
@@ -2236,12 +2255,12 @@ const MIN_NODE_MAJOR = 26;
 const MIN_BUN_MAJOR$1 = 1;
 function parseVersion(version) {
 	if (version === "lts/*" || version === "lts") return null;
-	const parsed = (0, import_semver.coerce)(version);
-	if (!parsed) return null;
+	const match = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?$/.exec(version.trim());
+	if (!match) return null;
 	return {
-		major: parsed.major,
-		minor: parsed.minor,
-		patch: parsed.patch
+		major: Number.parseInt(match[1], 10),
+		minor: match[2] ? Number.parseInt(match[2], 10) : 0,
+		patch: match[3] ? Number.parseInt(match[3], 10) : 0
 	};
 }
 function validateNodeVersion(version, configFile) {
@@ -2310,21 +2329,17 @@ function extractEngineVersion(range) {
 	const trimmed = range.trim();
 	if (/^\d+(?:\.\d+){0,2}$/.test(trimmed)) return trimmed;
 	const min = (0, import_semver.minVersion)(trimmed);
-	if (min) return `${min.major}`;
+	if (min) return min.version;
 	return null;
 }
 function detectRuntime(context, explicitRuntime = "auto", explicitNodeVersion = null) {
 	if (explicitRuntime !== "auto") {
-		if (explicitRuntime === "bun") {
-			const version = explicitNodeVersion ?? null;
-			if (version) validateBunVersion$1(version, null);
-			return {
-				runtime: "bun",
-				version,
-				source: "explicit",
-				configFile: null
-			};
-		}
+		if (explicitRuntime === "bun") return {
+			runtime: "bun",
+			version: null,
+			source: "explicit",
+			configFile: null
+		};
 		const version = explicitNodeVersion ?? DEFAULT_NODE_VERSION;
 		validateNodeVersion(version, null);
 		return {
@@ -3524,7 +3539,7 @@ async function main(env = process.env) {
 		setOutputs({
 			runtime: runtimeDetection.runtime,
 			"runtime-version": runtimeDetection.version ?? "",
-			"node-version": runtimeDetection.runtime === "node" ? runtimeDetection.version ?? "" : "",
+			"node-version": runtimeDetection.runtime === "node" ? runtimeDetection.version ?? "" : needsNode ? "lts/*" : "",
 			"bun-version": runtimeDetection.runtime === "bun" ? runtimeDetection.version ?? "" : "",
 			"package-manager": pmDetection?.packageManager ?? "",
 			"package-manager-version": pmDetection?.version ?? "",

@@ -152,7 +152,7 @@ describe("detectRuntime", () => {
     const ws = makeTempDir();
     const ctx = makeContext(ws, null, { name: "site", engines: { node: ">=26" } });
     const result = detectRuntime(ctx);
-    expect(result.version).toBe("26");
+    expect(result.version).toBe("26.0.0");
     expect(result.source).toBe("engines");
   });
 
@@ -269,21 +269,24 @@ describe("detectRuntime", () => {
     expectPagesError("NODE_VERSION_TOO_OLD", () => detectRuntime(ctx, "node", "16"));
   });
 
-  it("accepts explicit bun runtime with version", () => {
+  it("accepts explicit bun runtime without version (node-version is for Node.js only)", () => {
     const ws = makeTempDir();
     const ctx = makeContext(ws, null, { name: "site" });
     const result = detectRuntime(ctx, "bun", "1.2.3");
     expect(result).toEqual({
       runtime: "bun",
-      version: "1.2.3",
+      version: null,
       source: "explicit",
       configFile: null,
     });
   });
 
-  it("rejects explicit bun runtime with invalid version", () => {
+  it("does not validate node-version as Bun version when runtime is bun", () => {
     const ws = makeTempDir();
     const ctx = makeContext(ws, null, { name: "site" });
-    expectPagesError("INVALID_BUN_VERSION", () => detectRuntime(ctx, "bun", "not-a-version"));
+    // node-version input is for Node.js only; invalid Bun version string should not throw.
+    const result = detectRuntime(ctx, "bun", "not-a-version");
+    expect(result.runtime).toBe("bun");
+    expect(result.version).toBeNull();
   });
 });

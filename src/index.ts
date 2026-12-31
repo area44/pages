@@ -95,7 +95,12 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
       {
         runtime: runtimeDetection.runtime,
         "runtime-version": runtimeDetection.version ?? "",
-        "node-version": runtimeDetection.runtime === "node" ? (runtimeDetection.version ?? "") : "",
+        "node-version":
+          runtimeDetection.runtime === "node"
+            ? (runtimeDetection.version ?? "")
+            : needsNode
+              ? "lts/*"
+              : "",
         "bun-version": runtimeDetection.runtime === "bun" ? (runtimeDetection.version ?? "") : "",
         "package-manager": pmDetection?.packageManager ?? "",
         "package-manager-version": pmDetection?.version ?? "",
