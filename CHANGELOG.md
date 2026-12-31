@@ -17,9 +17,9 @@ All notable changes to `area44/pages` are documented in this file.
 
 ### Added
 
-- `docs/ENVIRONMENT.md` — Documents `PAGES_BASE` and `PAGES_URL` with validation rules and examples.
-- `docs/ARCHITECTURE.md` — Updated to reflect the refactored pipeline and module responsibilities.
-- `docs/TECHNICAL_SPEC.md` — Updated to match the refactored implementation.
+- `docs/environment.md` — Documents `PAGES_BASE` and `PAGES_URL` with validation rules and examples.
+- `docs/architecture.md` — Updated to reflect the refactored pipeline and module responsibilities.
+- `docs/technical-spec.md` — Updated to match the refactored implementation.
 - `.release-please-manifest.json` — Release Please manifest for automated releases.
 - `renovate.json` — Renovate configuration extending `github>area44/renovate-config`.
 - Unit tests for `PAGES_BASE`/`PAGES_URL` environment validation.
@@ -30,7 +30,7 @@ All notable changes to `area44/pages` are documented in this file.
 - `src/pages/base-path.ts` — Base-path inference module removed (superseded by `PAGES_BASE`/`PAGES_URL`).
 - `tests/unit/base-path.test.ts` — Replaced by `tests/unit/env.test.ts`.
 - `.github/dependabot.yml` — Replaced by Renovate.
-- `docs/api.md` — Superseded by README.md and docs/ENVIRONMENT.md.
+- `docs/api.md` — Superseded by README.md and docs/environment.md.
 - `docs/implementation_plan.md` — Internal plan superseded by implementation.
 
 ## 0.0.0
