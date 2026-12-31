@@ -62,7 +62,6 @@ function validatePnpmVersion(version: string | null): void {
       remediation: "Specify a valid pnpm version (e.g. 12.0.0).",
     });
   }
-  // Version support is delegated to pnpm/setup; no minimum enforced here.
 }
 
 function validateBunVersion(version: string | null): void {

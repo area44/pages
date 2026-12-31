@@ -210,7 +210,6 @@ export function detectRuntime(
     if (extracted) {
       sources.push({ file: "package.json (engines.node)", version: extracted });
     }
-    // Semver ranges in engines.node are not supported; fall back to the default Node.js version.
   }
 
   // Check for conflicts (different major versions).
