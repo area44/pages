@@ -53,6 +53,7 @@ export interface ProjectContext {
   projectDir: string;
   relativeWorkingDirectory: string;
   isMonorepoPackage: boolean;
+  monorepoRoot: string | null;
   packageJsonPath: string | null;
   packageJson: PackageJson | null;
   workspaceRootPackageJsonPath: string | null;
@@ -163,10 +164,13 @@ export interface CachePlan {
 export interface DetectionOutputs {
   runtime: string;
   "runtime-version": string;
+  "node-version": string;
+  "bun-version": string;
   "package-manager": string;
   "package-manager-version": string;
   "should-cache": string;
   "working-directory": string;
+  "needs-node": string;
 }
 
 export interface ActionOutputs {

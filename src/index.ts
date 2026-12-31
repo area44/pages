@@ -72,6 +72,12 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
         Boolean(pmDetection.lockfilePath)
       : false;
 
+    const needsNode =
+      pmDetection !== null &&
+      (runtimeDetection.runtime === "node" ||
+        pmDetection.packageManager === "npm" ||
+        pmDetection.packageManager === "pnpm");
+
     const cacheOutputs: Record<string, string> = {};
     if (needsInstall && pmDetection && pmDetection.lockfilePath) {
       const keys = buildCacheKeys(
@@ -89,10 +95,13 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
       {
         runtime: runtimeDetection.runtime,
         "runtime-version": runtimeDetection.version ?? "",
+        "node-version": runtimeDetection.runtime === "node" ? (runtimeDetection.version ?? "") : "",
+        "bun-version": runtimeDetection.runtime === "bun" ? (runtimeDetection.version ?? "") : "",
         "package-manager": pmDetection?.packageManager ?? "",
         "package-manager-version": pmDetection?.version ?? "",
         "should-cache": needsInstall && pmDetection ? "true" : "false",
         "working-directory": context.relativeWorkingDirectory,
+        "needs-node": needsNode ? "true" : "false",
         ...cacheOutputs,
       },
       env,

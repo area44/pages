@@ -21,8 +21,12 @@
     "check:scope": "node scripts/check-scope.mjs",
     "ci": "pnpm typecheck && pnpm lint && pnpm exec oxfmt --check && pnpm test && pnpm build && pnpm check:scope"
   },
+  "dependencies": {
+    "semver": "^7.8.6"
+  },
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "@types/semver": "^7.8.0",
     "oxfmt": "^0.85.0",
     "oxlint": "^1.100.0",
     "rolldown": "^1.6.0",

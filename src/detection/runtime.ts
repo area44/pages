@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { coerce, minVersion } from "semver";
 import type { ProjectContext, RuntimeDetectionResult, RuntimeInput } from "../types/index.js";
 import { PagesError } from "../core/errors.js";
 
@@ -8,14 +9,17 @@ const MIN_NODE_MAJOR = 26;
 const MIN_BUN_MAJOR = 1;
 
 function parseVersion(version: string): { major: number; minor: number; patch: number } | null {
-  const match = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?$/.exec(version.trim());
-  if (!match) {
+  if (version === "lts/*" || version === "lts") {
+    return null;
+  }
+  const parsed = coerce(version);
+  if (!parsed) {
     return null;
   }
   return {
-    major: Number.parseInt(match[1]!, 10),
-    minor: match[2] ? Number.parseInt(match[2], 10) : 0,
-    patch: match[3] ? Number.parseInt(match[3], 10) : 0,
+    major: parsed.major,
+    minor: parsed.minor,
+    patch: parsed.patch,
   };
 }
 
@@ -108,14 +112,15 @@ function readToolVersions(projectDir: string): string | null {
 
 function extractEngineVersion(range: string): string | null {
   const trimmed = range.trim();
-  // Exact version: "26", "26.0.0"
+  // Exact version: "26", "26.0", "26.0.0" — preserve the original string.
   if (/^\d+(?:\.\d+){0,2}$/.test(trimmed)) {
     return trimmed;
   }
-  // Range: ">=26", ">=26.0.0", "^26", "~26", "26.x", "26.x.x", "26.0.0-alpha.1"
-  const match = /^(?:>=|>|^|~|\*)?\s*(\d+(?:\.\d+){0,2})(?:\.[xX*]|-\S+|\+\S*)?$/.exec(trimmed);
-  if (match) {
-    return match[1]!;
+  // Range: extract minimum major via semver.minVersion (e.g. ">=26", "^26", ">=26 <27").
+  // minVersion returns null for ranges without a floor (e.g. ">26").
+  const min = minVersion(trimmed);
+  if (min) {
+    return `${min.major}`;
   }
   return null;
 }

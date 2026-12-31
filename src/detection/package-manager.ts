@@ -188,7 +188,9 @@ export function detectPackageManager(
   }
 
   const declaredPm = projectPm ?? rootPm;
-  const lockfileRoot = context.isMonorepoPackage ? context.workspaceRoot : context.projectDir;
+  const lockfileRoot = context.isMonorepoPackage
+    ? (context.monorepoRoot ?? context.workspaceRoot)
+    : context.projectDir;
   const lockfiles = findLockfiles(context.projectDir, lockfileRoot);
 
   const lockfilePms = [...new Set(lockfiles.map((l: LockfileEvidence) => l.packageManager))];

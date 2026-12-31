@@ -8,7 +8,12 @@ import {
   resolveWithinBoundary,
   toPosixPath,
 } from "@/src/core/paths.js";
-import { hasWorkspaceMarker, readPackageJson } from "@/src/detection/workspace.js";
+import {
+  findNearestWorkspaceRoot,
+  getWorkspacePatterns,
+  isPathInWorkspacePatterns,
+  readPackageJson,
+} from "@/src/detection/workspace.js";
 
 export function resolveProjectContext(
   inputs: Pick<ActionInputs, "workingDirectory">,
@@ -63,13 +68,24 @@ export function resolveProjectContext(
   }
 
   const relWorkingDir = toPosixPath(relative(workspaceRoot, projectDir)) || ".";
-  const isMonorepoPackage = projectDir !== workspaceRoot && hasWorkspaceMarker(workspaceRoot);
+
+  // Find the nearest workspace root ancestor of projectDir.
+  const nearestWorkspaceRoot = findNearestWorkspaceRoot(projectDir, workspaceRoot);
+  const isMonorepoPackage =
+    nearestWorkspaceRoot !== null &&
+    nearestWorkspaceRoot !== projectDir &&
+    isPathInWorkspacePatterns(
+      projectDir,
+      nearestWorkspaceRoot,
+      getWorkspacePatterns(nearestWorkspaceRoot),
+    );
 
   const packageJsonPathCandidate = join(projectDir, "package.json");
   const packageJson = readPackageJson(packageJsonPathCandidate);
   const packageJsonPath = packageJson !== null ? packageJsonPathCandidate : null;
 
-  const workspaceRootPkgCandidate = join(workspaceRoot, "package.json");
+  const monoRoot = isMonorepoPackage ? nearestWorkspaceRoot : workspaceRoot;
+  const workspaceRootPkgCandidate = join(monoRoot, "package.json");
   const workspaceRootPackageJson = isMonorepoPackage
     ? readPackageJson(workspaceRootPkgCandidate)
     : packageJson;
@@ -90,6 +106,7 @@ export function resolveProjectContext(
     projectDir,
     relativeWorkingDirectory: relWorkingDir,
     isMonorepoPackage,
+    monorepoRoot: isMonorepoPackage ? nearestWorkspaceRoot : null,
     packageJsonPath,
     packageJson,
     workspaceRootPackageJsonPath,

@@ -105,12 +105,14 @@ No `page_url`, deployment ID, or artifact ID output.
 5. `.node-version` (project directory, then workspace root for monorepos)
 6. `.tool-versions` `nodejs` key (project directory, then workspace root for monorepos)
 7. `volta.node` in project or workspace root `package.json`
-8. `engines.node` in project or workspace root `package.json` (exact version or semver range; minimum major is extracted)
+8. `engines.node` in project or workspace root `package.json` (exact version or semver range; minimum major is extracted via `semver.minVersion`. Ranges without a floor such as `>26` are not accepted.)
 9. Default: `lts/*` (Node.js)
 
-Accepted Node.js version selectors: `26`, `26.0`, `26.0.0` (optional `v` prefix), semver ranges such as `>=26`, and LTS selectors such as `lts/*`. Bun versions: `1`, `1.0.0`, etc.
+Accepted Node.js version selectors: `26`, `26.0`, `26.0.0` (optional `v` prefix), semver ranges such as `>=26`, `^26`, `~26`, and LTS selectors such as `lts/*`. Bun versions: `1`, `1.0.0`, etc.
 
 Minimum: Node.js 26, Bun 1.x. LTS selectors are accepted as-is because no numeric major floor can be applied to them.
+
+The detect step emits separate `node-version` (when runtime is `node`) and `bun-version` (when runtime is `bun`) outputs, plus a `needs-node` flag indicating whether the Node.js setup step should run. This prevents unnecessary Node.js setup for static projects or Bun-only projects.
 
 If multiple runtime sources declare different major versions, the action fails with `RUNTIME_VERSION_CONFLICT` unless an explicit `node-version` input is provided.
 
