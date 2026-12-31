@@ -4,8 +4,6 @@ import type { ProjectContext, RuntimeDetectionResult, RuntimeInput } from "../ty
 import { PagesError } from "../core/errors.js";
 
 const DEFAULT_NODE_VERSION = "lts/*";
-const MIN_NODE_MAJOR = 26;
-const MIN_BUN_MAJOR = 1;
 
 function parseVersion(version: string): { major: number; minor: number; patch: number } | null {
   if (version === "lts/*" || version === "lts") {
@@ -35,14 +33,6 @@ function validateNodeVersion(version: string, configFile: string | null): void {
       remediation: "Specify a valid Node.js version (e.g. 26, 26.0.0, or lts/*).",
     });
   }
-  if (parsed.major < MIN_NODE_MAJOR) {
-    throw new PagesError({
-      code: "NODE_VERSION_TOO_OLD",
-      stage: "runtime",
-      message: `Node.js version "${version}"${configFile ? ` in ${configFile}` : ""} is too old. area44/pages requires Node.js ${MIN_NODE_MAJOR} or newer.`,
-      remediation: `Update the Node.js version to ${MIN_NODE_MAJOR} or newer.`,
-    });
-  }
 }
 
 function validateBunVersion(version: string, configFile: string | null): void {
@@ -53,14 +43,6 @@ function validateBunVersion(version: string, configFile: string | null): void {
       stage: "runtime",
       message: `Invalid Bun version "${version}"${configFile ? ` in ${configFile}` : ""}.`,
       remediation: "Specify a valid Bun version (e.g. 1, 1.0.0).",
-    });
-  }
-  if (parsed.major < MIN_BUN_MAJOR) {
-    throw new PagesError({
-      code: "BUN_VERSION_TOO_OLD",
-      stage: "runtime",
-      message: `Bun version "${version}"${configFile ? ` in ${configFile}` : ""} is too old. area44/pages requires Bun ${MIN_BUN_MAJOR} or newer.`,
-      remediation: `Update the Bun version to ${MIN_BUN_MAJOR} or newer.`,
     });
   }
 }
@@ -142,7 +124,15 @@ export function detectRuntime(
     return { runtime: "node", version: explicitNodeVersion, source: "explicit", configFile: null };
   }
 
-  // 3. devEngines.runtime in package.json (project or workspace root).
+  // 3. Collect all runtime config sources (including devEngines.runtime) for conflict detection.
+  const projectDir = context.projectDir;
+  const workspaceRoot = context.workspaceRoot;
+  const isMono = context.isMonorepoPackage;
+  const fallbackRoot = isMono ? (context.monorepoRoot ?? workspaceRoot) : workspaceRoot;
+
+  const sources: Array<{ file: string; version: string | null; runtime: "node" | "bun" }> = [];
+
+  // devEngines.runtime in package.json (project or workspace root).
   const projectDevEngines = context.packageJson?.devEngines?.runtime;
   const rootDevEngines = context.isMonorepoPackage
     ? context.workspaceRootPackageJson?.devEngines?.runtime
@@ -153,44 +143,31 @@ export function detectRuntime(
   const devEnginesVersion =
     typeof devEnginesRuntime === "string" ? null : (devEnginesRuntime?.version ?? null);
   if (devEnginesName === "bun" || devEnginesName === "node") {
-    const runtime = devEnginesName === "bun" ? "bun" : "node";
-    const version = devEnginesVersion;
-    if (version) {
-      if (runtime === "bun") {
-        validateBunVersion(version, "package.json");
-      } else {
-        validateNodeVersion(version, "package.json");
-      }
-    }
-    return { runtime, version, source: "devEngines", configFile: "package.json" };
+    sources.push({
+      file: "package.json (devEngines.runtime)",
+      version: devEnginesVersion,
+      runtime: devEnginesName,
+    });
   }
-
-  // 4. Collect all runtime config sources and check for conflicts.
-  const projectDir = context.projectDir;
-  const workspaceRoot = context.workspaceRoot;
-  const isMono = context.isMonorepoPackage;
-  const fallbackRoot = isMono ? (context.monorepoRoot ?? workspaceRoot) : workspaceRoot;
-
-  const sources: Array<{ file: string; version: string }> = [];
 
   // .nvmrc
   const nvmrc = readNvmrc(projectDir) ?? (isMono ? readNvmrc(fallbackRoot) : null);
   if (nvmrc) {
-    sources.push({ file: ".nvmrc", version: nvmrc });
+    sources.push({ file: ".nvmrc", version: nvmrc, runtime: "node" });
   }
 
   // .node-version
   const nodeVersionFile =
     readNodeVersionFile(projectDir) ?? (isMono ? readNodeVersionFile(fallbackRoot) : null);
   if (nodeVersionFile) {
-    sources.push({ file: ".node-version", version: nodeVersionFile });
+    sources.push({ file: ".node-version", version: nodeVersionFile, runtime: "node" });
   }
 
   // .tool-versions
   const toolVersions =
     readToolVersions(projectDir) ?? (isMono ? readToolVersions(fallbackRoot) : null);
   if (toolVersions) {
-    sources.push({ file: ".tool-versions", version: toolVersions });
+    sources.push({ file: ".tool-versions", version: toolVersions, runtime: "node" });
   }
 
   // volta.node
@@ -198,7 +175,7 @@ export function detectRuntime(
     context.packageJson?.volta?.node ??
     (isMono ? context.workspaceRootPackageJson?.volta?.node : undefined);
   if (voltaNode) {
-    sources.push({ file: "package.json (volta.node)", version: voltaNode });
+    sources.push({ file: "package.json (volta.node)", version: voltaNode, runtime: "node" });
   }
 
   // engines.node
@@ -208,46 +185,91 @@ export function detectRuntime(
   if (enginesNodeRaw) {
     const extracted = extractEngineVersion(enginesNodeRaw);
     if (extracted) {
-      sources.push({ file: "package.json (engines.node)", version: extracted });
+      sources.push({ file: "package.json (engines.node)", version: extracted, runtime: "node" });
     }
   }
 
-  // Check for conflicts (different major versions).
-  if (sources.length > 1) {
-    const majors = sources.map((s) => parseVersion(s.version)?.major);
-    const uniqueMajors = [...new Set(majors.filter((m) => m !== undefined))];
+  // Check for conflicts across all sources.
+  // Only compare sources with a non-null version and the same runtime.
+  const versionedSources = sources.filter((s) => s.version !== null);
+  if (versionedSources.length > 1) {
+    // Check runtime type conflicts (node vs bun).
+    const runtimes = [...new Set(versionedSources.map((s) => s.runtime))];
+    if (runtimes.length > 1) {
+      const details = versionedSources
+        .map((s) => `${s.file}: ${s.runtime}@${s.version}`)
+        .join(", ");
+      throw new PagesError({
+        code: "RUNTIME_CONFLICT",
+        stage: "runtime",
+        message: `Conflicting runtime types detected: ${details}.`,
+        remediation:
+          "Align runtime declarations across .nvmrc, .node-version, .tool-versions, volta.node, engines.node, and devEngines.runtime, or set the runtime input explicitly.",
+      });
+    }
+    // Check major version conflicts within the same runtime.
+    const majors = versionedSources.map((s) => parseVersion(s.version!)!.major);
+    const uniqueMajors = [...new Set(majors)];
     if (uniqueMajors.length > 1) {
-      const details = sources.map((s) => `${s.file}: ${s.version}`).join(", ");
+      const details = versionedSources.map((s) => `${s.file}: ${s.version}`).join(", ");
       throw new PagesError({
         code: "RUNTIME_VERSION_CONFLICT",
         stage: "runtime",
         message: `Conflicting runtime versions detected: ${details}.`,
         remediation:
-          "Align runtime version declarations across .nvmrc, .node-version, .tool-versions, volta.node, and engines.node, or set the node-version input explicitly.",
+          "Align runtime version declarations across .nvmrc, .node-version, .tool-versions, volta.node, engines.node, and devEngines.runtime, or set the node-version input explicitly.",
       });
     }
   }
 
-  // 5. Use the first available source (priority order: .nvmrc > .node-version > .tool-versions > volta > engines).
+  // 4. Use the first available source (priority order: devEngines > .nvmrc > .node-version > .tool-versions > volta > engines).
   if (sources.length > 0) {
     const primary = sources[0]!;
-    validateNodeVersion(primary.version, primary.file);
+    const runtime = primary.runtime;
+    const version = primary.version;
     const sourceMap: Record<string, RuntimeDetectionResult["source"]> = {
+      "package.json (devEngines.runtime)": "devEngines",
       ".nvmrc": "nvmrc",
       ".node-version": "node-version",
       ".tool-versions": "tool-versions",
       "package.json (volta.node)": "volta",
       "package.json (engines.node)": "engines",
     };
+
+    if (runtime === "bun") {
+      if (version) {
+        validateBunVersion(version, primary.file);
+      }
+      return {
+        runtime: "bun",
+        version,
+        source: sourceMap[primary.file] ?? "devEngines",
+        configFile: primary.file,
+      };
+    }
+
+    // node
+    if (version) {
+      validateNodeVersion(version, primary.file);
+    } else {
+      // No version declared (e.g. devEngines.runtime = "node" without version).
+      // Fall back to default LTS.
+      return {
+        runtime: "node",
+        version: DEFAULT_NODE_VERSION,
+        source: sourceMap[primary.file] ?? "devEngines",
+        configFile: primary.file,
+      };
+    }
     return {
       runtime: "node",
-      version: primary.version,
-      source: sourceMap[primary.file] ?? "nvmrc",
+      version,
+      source: sourceMap[primary.file] ?? "devEngines",
       configFile: primary.file,
     };
   }
 
-  // 6. Default fallback - Node.js LTS
+  // 5. Default fallback - Node.js LTS
   return { runtime: "node", version: DEFAULT_NODE_VERSION, source: "default", configFile: null };
 }
 

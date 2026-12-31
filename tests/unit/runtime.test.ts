@@ -99,13 +99,6 @@ describe("detectRuntime", () => {
     });
   });
 
-  it("rejects .nvmrc with Node.js major below 26", () => {
-    const ws = makeTempDir();
-    writeVersionFile(ws, ".nvmrc", "16");
-    const ctx = makeContext(ws, null, { name: "site" });
-    expectPagesError("NODE_VERSION_TOO_OLD", () => detectRuntime(ctx));
-  });
-
   it("rejects .nvmrc with non-version content", () => {
     const ws = makeTempDir();
     writeVersionFile(ws, ".nvmrc", "not-a-version");
@@ -175,7 +168,7 @@ describe("detectRuntime", () => {
       runtime: "node",
       version: "26.1.0",
       source: "devEngines",
-      configFile: "package.json",
+      configFile: "package.json (devEngines.runtime)",
     });
   });
 
@@ -190,15 +183,6 @@ describe("detectRuntime", () => {
     expect(result.source).toBe("devEngines");
   });
 
-  it("rejects devEngines.runtime node version below 26", () => {
-    const ws = makeTempDir();
-    const ctx = makeContext(ws, null, {
-      name: "site",
-      devEngines: { runtime: { name: "node", version: "18" } },
-    });
-    expectPagesError("NODE_VERSION_TOO_OLD", () => detectRuntime(ctx));
-  });
-
   it("detects bun from devEngines.runtime string without version", () => {
     const ws = makeTempDir();
     const ctx = makeContext(ws, null, { name: "site", devEngines: { runtime: "bun" } });
@@ -206,7 +190,7 @@ describe("detectRuntime", () => {
       runtime: "bun",
       version: null,
       source: "devEngines",
-      configFile: "package.json",
+      configFile: "package.json (devEngines.runtime)",
     });
   });
 
@@ -221,7 +205,7 @@ describe("detectRuntime", () => {
       runtime: "bun",
       version: "1.2.3",
       source: "devEngines",
-      configFile: "package.json",
+      configFile: "package.json (devEngines.runtime)",
     });
   });
 
@@ -269,12 +253,6 @@ describe("detectRuntime", () => {
     const ctx = makeContext(ws, null, { name: "site" });
     const result = detectRuntime(ctx, "node", "26");
     expect(result.version).toBe("26");
-  });
-
-  it("rejects explicit node runtime below 26", () => {
-    const ws = makeTempDir();
-    const ctx = makeContext(ws, null, { name: "site" });
-    expectPagesError("NODE_VERSION_TOO_OLD", () => detectRuntime(ctx, "node", "16"));
   });
 
   it("accepts explicit bun runtime without version (node-version is for Node.js only)", () => {

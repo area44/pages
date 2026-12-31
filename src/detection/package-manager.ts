@@ -9,7 +9,7 @@ import { valid } from "semver";
 import { PagesError } from "@/src/core/errors.js";
 import { findLockfiles } from "@/src/detection/workspace.js";
 
-const MIN_BUN_MAJOR = 1;
+// No custom minimum version for Bun; delegated to oven-sh/setup-bun.
 
 export interface ParsedPackageManagerField {
   packageManager: PackageManager;
@@ -76,15 +76,7 @@ function validateBunVersion(version: string | null): void {
       remediation: `Specify a valid Bun version (e.g. 1.0.0).`,
     });
   }
-  const major = Number.parseInt(version.split(".")[0] ?? "", 10);
-  if (Number.isNaN(major) || major < MIN_BUN_MAJOR) {
-    throw new PagesError({
-      code: "UNSUPPORTED_BUN_VERSION",
-      stage: "package-manager",
-      message: `Bun version "${version}" is not supported. area44/pages requires Bun ${MIN_BUN_MAJOR} or newer.`,
-      remediation: `Update the packageManager field or lockfile to Bun@${MIN_BUN_MAJOR} or newer, or explicitly set package-manager to a supported value.`,
-    });
-  }
+  // Version support is delegated to oven-sh/setup-bun; no minimum enforced here.
 }
 
 function selectLockfileForPm(

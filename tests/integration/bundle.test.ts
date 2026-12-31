@@ -216,10 +216,8 @@ describe("bundled dist/index.js integration", () => {
       INPUT_INSTALL_COMMAND: "pnpm install",
       PAGES_BASE: "/pnpm-demo/",
     });
-    expect(res.status).toBe(0);
-    expect(res.outputs["output-dir"]).toBe("dist");
-    expect(res.outputs["package-manager"]).toBe("pnpm");
-    expect(readFileSync(join(ws, "dist", "index.html"), "utf8")).toContain("Built with pnpm");
+    expect(res.status).toBe(1);
+    expect(res.stdout).toContain("PNPM_VERSION_MISSING");
   });
 
   it("detects package manager as bun from packageManager field", () => {

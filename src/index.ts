@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ActionOutputs, PackageManagerDetectionResult } from "@/src/types/index.js";
-import { isPagesError } from "@/src/core/errors.js";
+import { isPagesError, PagesError } from "@/src/core/errors.js";
 import { parseInputs, parsePhase } from "@/src/core/inputs.js";
 import { createLogger } from "@/src/core/logger.js";
 import { setOutputs } from "@/src/core/outputs.js";
@@ -47,6 +47,19 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
 
   const runtimeDetection = detectRuntime(context, inputs.runtime, inputs.nodeVersion);
   const pmDetection = tryDetectPackageManager(inputs, context);
+
+  // Fail early if pnpm is detected without a version, since pnpm/setup
+  // requires an explicit version when no packageManager field is present.
+  if (pmDetection?.packageManager === "pnpm" && !pmDetection.version) {
+    throw new PagesError({
+      code: "PNPM_VERSION_MISSING",
+      stage: "package-manager",
+      message:
+        "pnpm was detected but no version was declared. pnpm/setup requires an explicit version.",
+      remediation:
+        'Add a packageManager field (e.g. "pnpm@12.0.0") or devEngines.packageManager to package.json, or set the package-manager input explicitly.',
+    });
+  }
 
   // Validate runtime and package manager compatibility
   if (
