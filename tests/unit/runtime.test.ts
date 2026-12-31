@@ -148,12 +148,20 @@ describe("detectRuntime", () => {
     expect(result.source).toBe("engines");
   });
 
-  it("accepts engines.node version range and extracts minimum version", () => {
+  it("accepts engines.node exact version", () => {
+    const ws = makeTempDir();
+    const ctx = makeContext(ws, null, { name: "site", engines: { node: "26" } });
+    const result = detectRuntime(ctx);
+    expect(result.version).toBe("26");
+    expect(result.source).toBe("engines");
+  });
+
+  it("falls back to default when engines.node is a semver range", () => {
     const ws = makeTempDir();
     const ctx = makeContext(ws, null, { name: "site", engines: { node: ">=26" } });
     const result = detectRuntime(ctx);
-    expect(result.version).toBe("26.0.0");
-    expect(result.source).toBe("engines");
+    expect(result.version).toBe("lts/*");
+    expect(result.source).toBe("default");
   });
 
   it("reads and validates devEngines.runtime object with name and version", () => {

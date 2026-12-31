@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { minVersion } from "semver";
 import type { ProjectContext, RuntimeDetectionResult, RuntimeInput } from "../types/index.js";
 import { PagesError } from "../core/errors.js";
 
@@ -112,16 +111,11 @@ function readToolVersions(projectDir: string): string | null {
 
 function extractEngineVersion(range: string): string | null {
   const trimmed = range.trim();
-  // Exact version: "26", "26.0", "26.0.0" — preserve the original string.
+  // Exact version only: "26", "26.0", "26.0.0".
   if (/^\d+(?:\.\d+){0,2}$/.test(trimmed)) {
     return trimmed;
   }
-  // Range: extract minimum version via semver.minVersion (e.g. ">=26", "^26", ">=26 <27").
-  // minVersion returns null for ranges without a floor (e.g. ">26").
-  const min = minVersion(trimmed);
-  if (min) {
-    return min.version;
-  }
+  // Semver ranges are not supported; fall back to the default Node.js version.
   return null;
 }
 
@@ -175,25 +169,26 @@ export function detectRuntime(
   const projectDir = context.projectDir;
   const workspaceRoot = context.workspaceRoot;
   const isMono = context.isMonorepoPackage;
+  const fallbackRoot = isMono ? (context.monorepoRoot ?? workspaceRoot) : workspaceRoot;
 
   const sources: Array<{ file: string; version: string }> = [];
 
   // .nvmrc
-  const nvmrc = readNvmrc(projectDir) ?? (isMono ? readNvmrc(workspaceRoot) : null);
+  const nvmrc = readNvmrc(projectDir) ?? (isMono ? readNvmrc(fallbackRoot) : null);
   if (nvmrc) {
     sources.push({ file: ".nvmrc", version: nvmrc });
   }
 
   // .node-version
   const nodeVersionFile =
-    readNodeVersionFile(projectDir) ?? (isMono ? readNodeVersionFile(workspaceRoot) : null);
+    readNodeVersionFile(projectDir) ?? (isMono ? readNodeVersionFile(fallbackRoot) : null);
   if (nodeVersionFile) {
     sources.push({ file: ".node-version", version: nodeVersionFile });
   }
 
   // .tool-versions
   const toolVersions =
-    readToolVersions(projectDir) ?? (isMono ? readToolVersions(workspaceRoot) : null);
+    readToolVersions(projectDir) ?? (isMono ? readToolVersions(fallbackRoot) : null);
   if (toolVersions) {
     sources.push({ file: ".tool-versions", version: toolVersions });
   }
@@ -215,6 +210,7 @@ export function detectRuntime(
     if (extracted) {
       sources.push({ file: "package.json (engines.node)", version: extracted });
     }
+    // Semver ranges in engines.node are not supported; fall back to the default Node.js version.
   }
 
   // Check for conflicts (different major versions).

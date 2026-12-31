@@ -5,6 +5,7 @@ import type {
   PackageManagerInput,
   ProjectContext,
 } from "@/src/types/index.js";
+import { valid } from "semver";
 import { PagesError } from "@/src/core/errors.js";
 import { findLockfiles } from "@/src/detection/workspace.js";
 
@@ -54,6 +55,14 @@ function validatePnpmVersion(version: string | null): void {
   if (version === null) {
     return;
   }
+  if (!valid(version)) {
+    throw new PagesError({
+      code: "UNSUPPORTED_PNPM_VERSION",
+      stage: "package-manager",
+      message: `Invalid pnpm version "${version}".`,
+      remediation: `Specify a valid pnpm version (e.g. 12.0.0).`,
+    });
+  }
   const major = Number.parseInt(version.split(".")[0] ?? "", 10);
   if (Number.isNaN(major) || major < MIN_PNPM_MAJOR) {
     throw new PagesError({
@@ -68,6 +77,14 @@ function validatePnpmVersion(version: string | null): void {
 function validateBunVersion(version: string | null): void {
   if (version === null) {
     return;
+  }
+  if (!valid(version)) {
+    throw new PagesError({
+      code: "UNSUPPORTED_BUN_VERSION",
+      stage: "package-manager",
+      message: `Invalid Bun version "${version}".`,
+      remediation: `Specify a valid Bun version (e.g. 1.0.0).`,
+    });
   }
   const major = Number.parseInt(version.split(".")[0] ?? "", 10);
   if (Number.isNaN(major) || major < MIN_BUN_MAJOR) {

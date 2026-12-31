@@ -105,10 +105,10 @@ No `page_url`, deployment ID, or artifact ID output.
 5. `.node-version` (project directory, then workspace root for monorepos)
 6. `.tool-versions` `nodejs` key (project directory, then workspace root for monorepos)
 7. `volta.node` in project or workspace root `package.json`
-8. `engines.node` in project or workspace root `package.json` (exact version or semver range; minimum major is extracted via `semver.minVersion`. Ranges without a floor such as `>26` are not accepted.)
+8. `engines.node` in project or workspace root `package.json` (exact version only, e.g. `26`, `26.0.0`. Semver ranges are not supported and fall back to the default `lts/*`.)
 9. Default: `lts/*` (Node.js)
 
-Accepted Node.js version selectors: `26`, `26.0`, `26.0.0` (optional `v` prefix), semver ranges such as `>=26`, `^26`, `~26`, and LTS selectors such as `lts/*`. Bun versions: `1`, `1.0.0`, etc.
+Accepted Node.js version selectors: `26`, `26.0`, `26.0.0` (optional `v` prefix), and LTS selectors such as `lts/*`. Bun versions: `1`, `1.0.0`, etc.
 
 Minimum: Node.js 26, Bun 1.x. LTS selectors are accepted as-is because no numeric major floor can be applied to them.
 
@@ -121,6 +121,8 @@ If multiple runtime sources declare different major versions, the action fails w
 1. `packageManager` field in relevant `package.json`/workspace root
 2. Lockfile evidence (only within project directory for independent projects; project + workspace root for monorepo members)
 3. Explicit `package-manager` input
+
+`pnpm/setup` reads the declared pnpm version from the project's `packageManager` field automatically.
 
 Recognized lockfiles:
 
@@ -136,9 +138,12 @@ Minimum versions: pnpm 12+, Bun 1.x.
 - Multiple lockfiles → error.
 - Invalid runtime version → error.
 - Conflicting runtime versions across sources → error unless explicit `node-version` input is provided.
+- Package manager version must be valid semver (e.g. `12.invalid` rejected) → error.
 - Workspace with multiple package managers → error.
 - Missing lockfile under auto → error.
 - Missing runtime version → error.
+
+Nested workspace runtime config (`.nvmrc`, `.node-version`, `.tool-versions`, `volta.node`, `engines.node`) is inherited from the nearest workspace root (`monorepoRoot`), not the repository root. Independent projects outside any workspace do not inherit root config.
 
 ### Install
 
