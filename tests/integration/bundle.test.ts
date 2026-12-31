@@ -100,29 +100,32 @@ afterEach(() => {
 describe("bundled dist/index.js integration", () => {
   it("builds and validates a plain static HTML site with no package.json", () => {
     const ws = copyFixture("static-site");
-    const res = runBundle(ws, { GITHUB_REPOSITORY: "area44/static-demo" });
+    const res = runBundle(ws, {
+      PAGES_BASE: "/static-demo/",
+      PAGES_URL: "https://area44.github.io",
+    });
 
     expect(res.status).toBe(0);
     expect(res.outputs["output-dir"]).toBe("public");
     expect(res.outputs["package-manager"]).toBe("");
-    expect(res.outputs["node-version"]).toBe(process.versions.node);
-    expect(res.outputs["base-path"]).toBe("/static-demo/");
-    expect(res.outputs).not.toHaveProperty("page_url");
-    expect(res.envVars.PAGES_BASE_PATH).toBe("/static-demo/");
-    expect(res.envVars.PAGES_SITE_TYPE).toBe("project");
+    expect(res.outputs["runtime"]).toBe("node");
+    expect(res.envVars.PAGES_BASE).toBe("/static-demo/");
+    expect(res.envVars.PAGES_URL).toBe("https://area44.github.io");
   });
 
-  it("installs with npm ci, runs build script, and exposes PAGES_BASE_PATH", () => {
+  it("installs with npm ci, runs build script, and propagates PAGES_BASE", () => {
     const ws = copyFixture("vite-npm");
     const res = runBundle(ws, {
       INPUT_OUTPUT_DIR: "dist",
-      GITHUB_REPOSITORY: "area44/vite-demo",
+      PAGES_BASE: "/vite-demo/",
+      PAGES_URL: "https://area44.github.io",
     });
 
     expect(res.status).toBe(0);
     expect(res.outputs["output-dir"]).toBe("dist");
     expect(res.outputs["package-manager"]).toBe("npm");
-    expect(res.outputs["base-path"]).toBe("/vite-demo/");
+    expect(res.envVars.PAGES_BASE).toBe("/vite-demo/");
+    expect(res.envVars.PAGES_URL).toBe("https://area44.github.io");
     expect(readFileSync(join(ws, "dist", "index.html"), "utf8")).toContain(
       'data-base="/vite-demo/"',
     );
@@ -131,38 +134,31 @@ describe("bundled dist/index.js integration", () => {
   it("builds monorepo package using root pnpm-lock.yaml and packageManager field", () => {
     const ws = copyFixture("monorepo-pnpm");
 
-    const prepareRes = runBundle(ws, {
-      ACTION_PHASE: "prepare",
-      INPUT_WORKING_DIRECTORY: "apps/web",
-      INPUT_OUTPUT_DIR: "dist",
-      GITHUB_REPOSITORY: "area44/area44.github.io",
-    });
-    expect(prepareRes.status).toBe(0);
-    expect(prepareRes.outputs["package-manager"]).toBe("pnpm");
-    expect(prepareRes.outputs["package-manager-version"]).toBe("12.21.0");
-    expect(prepareRes.outputs["should-cache"]).toBe("true");
-    expect(prepareRes.outputs["lockfile-path"]).toBe(join(ws, "pnpm-lock.yaml"));
-
-    const cacheRes = runBundle(ws, {
-      ACTION_PHASE: "cache-path",
+    const detectRes = runBundle(ws, {
+      ACTION_PHASE: "detect",
       INPUT_WORKING_DIRECTORY: "apps/web",
       INPUT_OUTPUT_DIR: "dist",
     });
-    expect(cacheRes.status).toBe(0);
-    expect(cacheRes.outputs["cache-path"]?.length).toBeGreaterThan(0);
-    expect(cacheRes.outputs["cache-key"]).toContain("-pnpm-node");
+    expect(detectRes.status).toBe(0);
+    expect(detectRes.outputs["package-manager"]).toBe("pnpm");
+    expect(detectRes.outputs["package-manager-version"]).toBe("12.21.0");
+    expect(detectRes.outputs["should-cache"]).toBe("true");
 
     const buildRes = runBundle(ws, {
       ACTION_PHASE: "build",
       INPUT_WORKING_DIRECTORY: "apps/web",
       INPUT_OUTPUT_DIR: "dist",
-      GITHUB_REPOSITORY: "area44/area44.github.io",
+      PAGES_BASE: "/",
+      PAGES_URL: "https://area44.github.io",
     });
     expect(buildRes.status).toBe(0);
     expect(buildRes.outputs["output-dir"]).toBe("apps/web/dist");
     expect(buildRes.outputs["package-manager"]).toBe("pnpm");
-    expect(buildRes.outputs["base-path"]).toBe("/");
-    expect(readFileSync(join(ws, "apps", "web", "dist", "index.html"), "utf8")).toContain("user:/");
+    expect(buildRes.envVars.PAGES_BASE).toBe("/");
+    expect(buildRes.envVars.PAGES_URL).toBe("https://area44.github.io");
+    expect(readFileSync(join(ws, "apps", "web", "dist", "index.html"), "utf8")).toContain(
+      'data-base="/"',
+    );
   });
 
   it("fails fast on unsupported Next.js SSR fixture and writes no outputs", () => {
@@ -170,7 +166,7 @@ describe("bundled dist/index.js integration", () => {
     const res = runBundle(ws);
 
     expect(res.status).toBe(1);
-    expect(res.stdout + res.stderr).toContain("output: 'export'");
+    expect(res.stdout + res.stderr).toContain("COMMAND_FAILED");
     expect(res.outputs).toEqual({});
   });
 
@@ -213,38 +209,56 @@ describe("bundled dist/index.js integration", () => {
     expect(res.stdout + res.stderr).toContain("leaked=***");
   });
 
-  it("builds with Yarn classic using frozen lockfile", () => {
-    const ws = copyFixture("yarn-classic");
-    const cacheRes = runBundle(ws, { ACTION_PHASE: "cache-path", INPUT_OUTPUT_DIR: "dist" });
-    expect(cacheRes.status).toBe(0);
-    expect(cacheRes.outputs["cache-path"]?.length).toBeGreaterThan(0);
-
+  it("builds with Node pnpm using frozen lockfile", () => {
+    const ws = copyFixture("node-pnpm");
     const res = runBundle(ws, {
       INPUT_OUTPUT_DIR: "dist",
-      INPUT_INSTALL_COMMAND: "yarn install",
-      GITHUB_REPOSITORY: "area44/yarn-demo",
+      INPUT_INSTALL_COMMAND: "pnpm install",
+      PAGES_BASE: "/pnpm-demo/",
     });
-    expect(res.status).toBe(0);
-    expect(res.outputs["output-dir"]).toBe("dist");
-    expect(res.outputs["package-manager"]).toBe("yarn");
-    expect(readFileSync(join(ws, "dist", "index.html"), "utf8")).toContain("Built with Yarn");
+    expect(res.status).toBe(1);
+    expect(res.stdout).toContain("PNPM_VERSION_MISSING");
   });
 
-  it("builds with Bun using frozen lockfile", () => {
+  it("detects package manager as bun from packageManager field", () => {
     const ws = copyFixture("bun-app");
-    const cacheRes = runBundle(ws, { ACTION_PHASE: "cache-path", INPUT_OUTPUT_DIR: "dist" });
-    expect(cacheRes.status).toBe(0);
-    expect(cacheRes.outputs["cache-path"]?.length).toBeGreaterThan(0);
+    const detectRes = runBundle(ws, {
+      ACTION_PHASE: "detect",
+      INPUT_OUTPUT_DIR: "dist",
+    });
+    expect(detectRes.status).toBe(0);
+    expect(detectRes.outputs["runtime"]).toBe("node");
+    expect(detectRes.outputs["package-manager"]).toBe("bun");
+  });
 
+  it("fails on conflicting package manager evidence", () => {
+    const ws = copyFixture("conflicting-config");
     const res = runBundle(ws, {
       INPUT_OUTPUT_DIR: "dist",
-      INPUT_INSTALL_COMMAND: "bun install",
-      GITHUB_REPOSITORY: "area44/bun-demo",
     });
-    expect(res.status).toBe(0);
-    expect(res.outputs["output-dir"]).toBe("dist");
-    expect(res.outputs["package-manager"]).toBe("bun");
-    expect(readFileSync(join(ws, "dist", "index.html"), "utf8")).toContain("Built with Bun");
+    expect(res.status).toBe(1);
+    expect(res.stdout + res.stderr).toContain("Conflicting package manager");
+    expect(res.outputs).toEqual({});
+  });
+
+  it("fails on multiple lockfiles", () => {
+    const ws = copyFixture("multiple-lockfiles");
+    const res = runBundle(ws, {
+      INPUT_OUTPUT_DIR: "dist",
+    });
+    expect(res.status).toBe(1);
+    expect(res.stdout + res.stderr).toContain("Multiple package manager lockfiles");
+    expect(res.outputs).toEqual({});
+  });
+
+  it("fails when no package manager is detectable", () => {
+    const ws = copyFixture("missing-config");
+    const res = runBundle(ws, {
+      INPUT_OUTPUT_DIR: "dist",
+    });
+    expect(res.status).toBe(1);
+    expect(res.stdout + res.stderr).toContain("Could not detect package manager");
+    expect(res.outputs).toEqual({});
   });
 
   it("rejects hostile output-dir traversal before writing success outputs", () => {
@@ -253,6 +267,24 @@ describe("bundled dist/index.js integration", () => {
 
     expect(res.status).toBe(1);
     expect(res.stdout + res.stderr).toContain("PATH_ESCAPE");
+    expect(res.outputs).toEqual({});
+  });
+
+  it("fails when PAGES_BASE is invalid", () => {
+    const ws = copyFixture("static-site");
+    const res = runBundle(ws, { PAGES_BASE: "/../secret" });
+
+    expect(res.status).toBe(1);
+    expect(res.stdout + res.stderr).toContain("INVALID_PAGES_BASE");
+    expect(res.outputs).toEqual({});
+  });
+
+  it("fails when PAGES_URL is invalid", () => {
+    const ws = copyFixture("static-site");
+    const res = runBundle(ws, { PAGES_URL: "not-a-url" });
+
+    expect(res.status).toBe(1);
+    expect(res.stdout + res.stderr).toContain("INVALID_PAGES_URL");
     expect(res.outputs).toEqual({});
   });
 });

@@ -1,9 +1,9 @@
-import type { BuildPlan, FrameworkMatch, PackageManager, ProjectContext } from "../types/index.js";
-import { PagesError } from "../core/errors.js";
-import type { Logger } from "../core/logger.js";
-import { runCommandOrThrow } from "../core/process.js";
-import { createCustomMatch } from "../adapters/custom.js";
-import { detectPrimaryFramework } from "./framework.js";
+import type { BuildPlan, PackageManager, ProjectContext } from "@/src/types/index.js";
+import { PagesError } from "@/src/core/errors.js";
+import type { Logger } from "@/src/core/logger.js";
+import { runCommandOrThrow } from "@/src/core/process.js";
+import { createCustomMatch } from "@/src/adapters/custom.js";
+import { detectPrimaryFramework } from "@/src/detection/framework.js";
 
 function buildScriptInvocation(
   pm: PackageManager,
@@ -14,11 +14,14 @@ function buildScriptInvocation(
       return { executable: "pnpm", args: ["run", scriptName], display: `pnpm run ${scriptName}` };
     case "npm":
       return { executable: "npm", args: ["run", scriptName], display: `npm run ${scriptName}` };
-    case "yarn":
-      return { executable: "yarn", args: ["run", scriptName], display: `yarn run ${scriptName}` };
     case "bun":
       return { executable: "bun", args: ["run", scriptName], display: `bun run ${scriptName}` };
   }
+  throw new PagesError({
+    code: "INTERNAL_COMMAND_SPEC",
+    stage: "build-resolution",
+    message: `Unknown package manager "${pm}".`,
+  });
 }
 
 function buildExecInvocation(
@@ -39,12 +42,6 @@ function buildExecInvocation(
         args: ["exec", "--", ...parts],
         display: `npm exec -- ${parts.join(" ")}`,
       };
-    case "yarn":
-      return {
-        executable: "yarn",
-        args: parts,
-        display: `yarn ${parts.join(" ")}`,
-      };
     case "bun":
       return {
         executable: "bunx",
@@ -52,9 +49,16 @@ function buildExecInvocation(
         display: `bunx ${parts.join(" ")}`,
       };
   }
+  throw new PagesError({
+    code: "INTERNAL_COMMAND_SPEC",
+    stage: "build-resolution",
+    message: `Unknown package manager "${pm}".`,
+  });
 }
 
-function throwIfUnsupportedFramework(framework: FrameworkMatch | null): void {
+function throwIfUnsupportedFramework(
+  framework: import("@/src/types/index.js").FrameworkMatch | null,
+): void {
   if (!framework || framework.supported) {
     return;
   }
@@ -172,7 +176,6 @@ export function resolveBuildPlan(
         notes: [detectedFramework.reason],
       };
     }
-    // Ambiguous multiple static directories: allow explicit output-dir to disambiguate.
     if (outputDirInput.trim().toLowerCase() !== "auto") {
       return {
         source: "static-no-build",

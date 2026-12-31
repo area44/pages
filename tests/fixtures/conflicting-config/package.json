@@ -1,8 +1,9 @@
 {
-  "name": "fixture-yarn",
+  "name": "fixture-conflict",
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.21.0",
   "scripts": {
     "build": "node build.mjs"
   }

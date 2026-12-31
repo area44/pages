@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
-import type { Stage } from "../types/index.js";
-import { PagesError } from "./errors.js";
-import { redactSecrets } from "./logger.js";
+import type { Stage } from "@/src/types/index.js";
+import { PagesError } from "@/src/core/errors.js";
+import { redactSecrets } from "@/src/core/logger.js";
 
 export interface RunCommandOptions {
   cwd: string;

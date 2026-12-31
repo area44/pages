@@ -2,13 +2,13 @@ import type {
   ActionInputs,
   ActionPhase,
   PackageManagerInput,
-  SiteTypeInput,
-} from "../types/index.js";
-import { PagesError } from "./errors.js";
+  RuntimeInput,
+} from "@/src/types/index.js";
+import { PagesError } from "@/src/core/errors.js";
 
-const VALID_PACKAGE_MANAGERS = new Set<PackageManagerInput>(["auto", "pnpm", "npm", "yarn", "bun"]);
-const VALID_SITE_TYPES = new Set<SiteTypeInput>(["auto", "project", "user"]);
-const VALID_PHASES = new Set<ActionPhase>(["full", "prepare", "cache-path", "build"]);
+const VALID_PACKAGE_MANAGERS = new Set<PackageManagerInput>(["auto", "pnpm", "npm", "bun"]);
+const VALID_RUNTIMES = new Set<RuntimeInput>(["auto", "node", "bun"]);
+const VALID_PHASES = new Set<ActionPhase>(["detect", "build"]);
 
 function readRawInput(env: NodeJS.ProcessEnv, name: string): string {
   const key = `INPUT_${name.toUpperCase().replaceAll("-", "_")}`;
@@ -28,9 +28,9 @@ function rejectControlCharacters(value: string, field: string): void {
 }
 
 export function parsePhase(env: NodeJS.ProcessEnv = process.env): ActionPhase {
-  const raw = (env.ACTION_PHASE ?? "full").trim();
+  const raw = (env.ACTION_PHASE ?? "build").trim();
   if (raw === "") {
-    return "full";
+    return "build";
   }
   if (!VALID_PHASES.has(raw as ActionPhase)) {
     throw new PagesError({
@@ -44,32 +44,40 @@ export function parsePhase(env: NodeJS.ProcessEnv = process.env): ActionPhase {
 }
 
 export function parseInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs {
-  const nodeVersion = readRawInput(env, "node-version") || "lts/*";
+  const nodeVersionRaw = readRawInput(env, "node-version");
+  const nodeVersion = nodeVersionRaw === "" || nodeVersionRaw === "auto" ? null : nodeVersionRaw;
+  const runtimeRaw = (readRawInput(env, "runtime") || "auto").toLowerCase();
   const packageManagerRaw = (readRawInput(env, "package-manager") || "auto").toLowerCase();
   const installCommand = readRawInput(env, "install-command") || "auto";
   const buildCommand = readRawInput(env, "build-command") || "auto";
   const outputDir = readRawInput(env, "output-dir") || "auto";
   const workingDirectory = readRawInput(env, "working-directory") || ".";
   const cacheRaw = (readRawInput(env, "cache") || "true").toLowerCase();
-  const siteTypeRaw = (readRawInput(env, "site-type") || "auto").toLowerCase();
-  const basePath = readRawInput(env, "base-path") || "auto";
 
-  rejectControlCharacters(nodeVersion, "node-version");
+  rejectControlCharacters(nodeVersionRaw ?? "", "node-version");
+  rejectControlCharacters(runtimeRaw, "runtime");
   rejectControlCharacters(packageManagerRaw, "package-manager");
   rejectControlCharacters(installCommand, "install-command");
   rejectControlCharacters(buildCommand, "build-command");
   rejectControlCharacters(outputDir, "output-dir");
   rejectControlCharacters(workingDirectory, "working-directory");
   rejectControlCharacters(cacheRaw, "cache");
-  rejectControlCharacters(siteTypeRaw, "site-type");
-  rejectControlCharacters(basePath, "base-path");
 
   if (!VALID_PACKAGE_MANAGERS.has(packageManagerRaw as PackageManagerInput)) {
     throw new PagesError({
       code: "INVALID_PACKAGE_MANAGER",
       stage: "inputs",
       message: `Invalid package-manager input "${packageManagerRaw}".`,
-      remediation: "Set package-manager to one of: auto, pnpm, npm, yarn, bun.",
+      remediation: "Set package-manager to one of: auto, pnpm, npm, bun.",
+    });
+  }
+
+  if (!VALID_RUNTIMES.has(runtimeRaw as RuntimeInput)) {
+    throw new PagesError({
+      code: "INVALID_RUNTIME",
+      stage: "inputs",
+      message: `Invalid runtime input "${runtimeRaw}".`,
+      remediation: "Set runtime to one of: auto, node, bun.",
     });
   }
 
@@ -87,43 +95,14 @@ export function parseInputs(env: NodeJS.ProcessEnv = process.env): ActionInputs 
     });
   }
 
-  if (!VALID_SITE_TYPES.has(siteTypeRaw as SiteTypeInput)) {
-    throw new PagesError({
-      code: "INVALID_SITE_TYPE",
-      stage: "inputs",
-      message: `Invalid site-type input "${siteTypeRaw}".`,
-      remediation: "Set site-type to one of: auto, project, user.",
-    });
-  }
-
-  if (basePath.toLowerCase() !== "auto") {
-    if (!basePath.startsWith("/")) {
-      throw new PagesError({
-        code: "INVALID_BASE_PATH",
-        stage: "inputs",
-        message: `Invalid base-path "${basePath}". Explicit base paths must start with "/".`,
-        remediation: 'Use "auto" or a path starting with "/", such as "/" or "/repo/".',
-      });
-    }
-    if (basePath.includes("..") || basePath.includes("://") || basePath.includes("\\")) {
-      throw new PagesError({
-        code: "INVALID_BASE_PATH",
-        stage: "inputs",
-        message: `Invalid base-path "${basePath}". Base path must not contain "..", backslashes, or a URL scheme.`,
-        remediation: 'Provide a clean URL path prefix such as "/" or "/my-repo/".',
-      });
-    }
-  }
-
   return {
     nodeVersion,
+    runtime: runtimeRaw as RuntimeInput,
     packageManager: packageManagerRaw as PackageManagerInput,
     installCommand,
     buildCommand,
     outputDir,
     workingDirectory,
     cache,
-    siteType: siteTypeRaw as SiteTypeInput,
-    basePath,
   };
 }

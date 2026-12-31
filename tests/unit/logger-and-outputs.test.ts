@@ -2,9 +2,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { redactSecrets } from "../../src/core/logger.js";
-import { exportEnv, setOutputs } from "../../src/core/outputs.js";
-import { PagesError } from "../../src/core/errors.js";
+import { redactSecrets } from "@/src/core/logger.js";
+import { exportEnv, setOutputs } from "@/src/core/outputs.js";
+import { PagesError } from "@/src/core/errors.js";
 
 const tempDirs: string[] = [];
 

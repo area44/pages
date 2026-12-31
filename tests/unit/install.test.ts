@@ -2,10 +2,10 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { resolveProjectContext } from "../../src/project/context.js";
-import { detectPackageManager } from "../../src/detection/package-manager.js";
-import { resolveInstallPlan } from "../../src/install/commands.js";
-import { PagesError } from "../../src/core/errors.js";
+import { resolveProjectContext } from "@/src/detection/project.js";
+import { detectPackageManager } from "@/src/detection/package-manager.js";
+import { resolveInstallPlan } from "@/src/installation/dependencies.js";
+import { PagesError } from "@/src/core/errors.js";
 
 const tempDirs: string[] = [];
 
@@ -36,22 +36,6 @@ describe("resolveInstallPlan", () => {
       "ci",
     ]);
 
-    const yarnClassicCtx = makeProject({
-      "package.json": "{}",
-      "yarn.lock": "# yarn lockfile v1\n",
-    });
-    expect(
-      resolveInstallPlan(yarnClassicCtx, detectPackageManager(yarnClassicCtx, "auto"), "auto").args,
-    ).toEqual(["install", "--frozen-lockfile"]);
-
-    const yarnBerryCtx = makeProject({
-      "package.json": JSON.stringify({ packageManager: "yarn@4.5.0" }),
-      "yarn.lock": "__metadata:\n  version: 8\n",
-    });
-    expect(
-      resolveInstallPlan(yarnBerryCtx, detectPackageManager(yarnBerryCtx, "auto"), "auto").args,
-    ).toEqual(["install", "--immutable"]);
-
     const bunCtx = makeProject({ "package.json": "{}", "bun.lock": "{}" });
     expect(resolveInstallPlan(bunCtx, detectPackageManager(bunCtx, "auto"), "auto").args).toEqual([
       "install",
@@ -71,7 +55,7 @@ describe("resolveInstallPlan", () => {
   });
 
   it("fails when lockfile is missing under immutable install", () => {
-    const ctx = makeProject({ "package.json": JSON.stringify({ packageManager: "pnpm@10.0.0" }) });
+    const ctx = makeProject({ "package.json": JSON.stringify({ packageManager: "pnpm@12.0.0" }) });
     const pm = detectPackageManager(ctx, "auto");
 
     expect(() => resolveInstallPlan(ctx, pm, "auto")).toThrowError(/No lockfile found/);

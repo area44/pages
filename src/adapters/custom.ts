@@ -1,4 +1,4 @@
-import type { FrameworkMatch } from "../types/index.js";
+import type { FrameworkMatch } from "@/src/types/index.js";
 
 export function createCustomMatch(reason: string): FrameworkMatch {
   return {

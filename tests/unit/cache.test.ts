@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { buildCacheKeys, createCachePlan } from "../../src/pages/cache.js";
+import { buildCacheKeys, createCachePlan } from "@/src/pages/cache.js";
 
 const tempDirs: string[] = [];
 
@@ -46,7 +46,6 @@ describe("cache planning", () => {
       source: "packageManager" as const,
       lockfilePath: lock,
       lockfileName: "pnpm-lock.yaml",
-      yarnGeneration: null,
       warning: null,
     };
 

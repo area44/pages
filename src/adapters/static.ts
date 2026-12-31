@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { FrameworkMatch, ProjectContext } from "../types/index.js";
-import type { FrameworkAdapter } from "./types.js";
+import type { FrameworkMatch, ProjectContext } from "@/src/types/index.js";
+import type { FrameworkAdapter } from "@/src/adapters/types.js";
 
 const STATIC_CANDIDATE_DIRS = ["public", "site", "dist", "build", "out", "docs"];
 

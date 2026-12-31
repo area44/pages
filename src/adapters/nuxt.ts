@@ -1,11 +1,11 @@
-import type { FrameworkMatch, ProjectContext } from "../types/index.js";
+import type { FrameworkMatch, ProjectContext } from "@/src/types/index.js";
 import {
   findConfigFile,
   hasDependency,
   matchQuotedProperty,
   readTextSafe,
   type FrameworkAdapter,
-} from "./types.js";
+} from "@/src/adapters/types.js";
 
 const NUXT_CONFIGS = ["nuxt.config.ts", "nuxt.config.js", "nuxt.config.mjs", "nuxt.config.cjs"];
 const SERVER_PRESETS = new Set([

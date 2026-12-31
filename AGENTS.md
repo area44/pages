@@ -6,11 +6,8 @@ Build and maintain `area44/pages`, a public GitHub Composite Action that builds 
 
 ## Source of truth
 
-1. `docs/TECHNICAL_SPEC.md`
-2. `docs/ARCHITECTURE.md`
-3. `docs/api.md`
-4. `docs/IMPLEMENTATION_PLAN.md`
-5. This file
+- `docs/` — technical specification, architecture, and environment documentation
+- This file
 
 If instructions conflict, stop and explain the conflict. Do not silently broaden scope.
 
@@ -43,7 +40,7 @@ If instructions conflict, stop and explain the conflict. Do not silently broaden
 - Scope: build and validate only; no deploy.
 - Stack: TypeScript, pnpm for this repository, Rolldown, Oxlint, Oxfmt, Vitest.
 - Node default: latest supported LTS selector (`lts/*`) where supported by setup tooling; allow an explicit pinned version.
-- Package managers supported: pnpm, npm, Yarn, Bun.
+- Package managers supported: pnpm, npm, Bun.
 - Detection: `packageManager` field first, then lockfiles; fail on conflicting or ambiguous evidence.
 - Build resolution: explicit `build-command`, then `package.json` build script, then a supported framework adapter; do not guess.
 - Monorepo: supported through explicit `working-directory`, with workspace-root awareness for lockfiles.
@@ -57,6 +54,7 @@ If instructions conflict, stop and explain the conflict. Do not silently broaden
 ## Definition of done
 
 A change is complete only when:
+
 - Behavior matches the specification.
 - Tests cover success and failure paths.
 - Documentation is updated.

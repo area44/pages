@@ -1,31 +1,33 @@
-export type PackageManager = "pnpm" | "npm" | "yarn" | "bun";
+export type PackageManager = "pnpm" | "npm" | "bun";
 export type PackageManagerInput = "auto" | PackageManager;
-export type SiteType = "project" | "user";
-export type SiteTypeInput = "auto" | SiteType;
-export type ActionPhase = "full" | "prepare" | "cache-path" | "build";
+
+export type Runtime = "node" | "bun";
+export type RuntimeInput = "auto" | Runtime;
+
+export type ActionPhase = "detect" | "build";
 
 export type Stage =
   | "inputs"
   | "context"
+  | "runtime"
   | "package-manager"
   | "cache"
   | "install"
   | "build-resolution"
   | "build"
   | "output-validation"
-  | "base-path"
+  | "environment"
   | "outputs";
 
 export interface ActionInputs {
-  nodeVersion: string;
+  nodeVersion: string | null;
+  runtime: RuntimeInput;
   packageManager: PackageManagerInput;
   installCommand: string;
   buildCommand: string;
   outputDir: string;
   workingDirectory: string;
   cache: boolean;
-  siteType: SiteTypeInput;
-  basePath: string;
 }
 
 export interface PackageJson {
@@ -38,6 +40,12 @@ export interface PackageJson {
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;
+  engines?: { node?: string };
+  volta?: { node?: string };
+  devEngines?: {
+    runtime?: string | { name?: string; version?: string; onFail?: string };
+    packageManager?: string | { name?: string; version?: string; onFail?: string };
+  };
 }
 
 export interface ProjectContext {
@@ -45,6 +53,7 @@ export interface ProjectContext {
   projectDir: string;
   relativeWorkingDirectory: string;
   isMonorepoPackage: boolean;
+  monorepoRoot: string | null;
   packageJsonPath: string | null;
   packageJson: PackageJson | null;
   workspaceRootPackageJsonPath: string | null;
@@ -59,13 +68,29 @@ export type LockfileEvidence = {
   location: "project" | "workspace-root";
 };
 
+export type RuntimeSource =
+  | "nvmrc"
+  | "node-version"
+  | "tool-versions"
+  | "volta"
+  | "engines"
+  | "devEngines"
+  | "explicit"
+  | "default";
+
+export interface RuntimeDetectionResult {
+  runtime: Runtime;
+  version: string | null;
+  source: RuntimeSource;
+  configFile: string | null;
+}
+
 export interface PackageManagerDetectionResult {
   packageManager: PackageManager;
   version: string | null;
   source: "packageManager" | "lockfile" | "explicit" | "explicit-override";
   lockfilePath: string | null;
   lockfileName: string | null;
-  yarnGeneration: "classic" | "berry" | null;
   warning: string | null;
 }
 
@@ -122,20 +147,9 @@ export interface BuildPlan {
   notes: string[];
 }
 
-export interface BasePathResolution {
-  basePath: string | null;
-  siteType: SiteType | null;
-  source: "explicit" | "github-repository" | "custom-domain" | "unresolved";
-  warning: string | null;
-}
-
-export interface OutputValidationResult {
-  resolvedPath: string;
-  relativeToWorkspace: string;
-  relativeToProject: string;
-  fileCount: number;
-  hasIndexHtml: boolean;
-  warnings: string[];
+export interface PagesEnv {
+  base: string | null;
+  url: string | null;
 }
 
 export interface CachePlan {
@@ -147,9 +161,31 @@ export interface CachePlan {
   reason: string;
 }
 
+export interface DetectionOutputs {
+  runtime: string;
+  "runtime-version": string;
+  "node-version": string;
+  "bun-version": string;
+  "package-manager": string;
+  "package-manager-version": string;
+  "should-cache": string;
+  "working-directory": string;
+  "needs-node": string;
+}
+
 export interface ActionOutputs {
   "output-dir": string;
   "package-manager": PackageManager | "";
   "node-version": string;
-  "base-path": string;
+  runtime: Runtime;
+  "runtime-version": string;
+}
+
+export interface OutputValidationResult {
+  resolvedPath: string;
+  relativeToWorkspace: string;
+  relativeToProject: string;
+  fileCount: number;
+  hasIndexHtml: boolean;
+  warnings: string[];
 }

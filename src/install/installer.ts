@@ -1,6 +1,6 @@
-import type { InstallPlan } from "../types/index.js";
-import type { Logger } from "../core/logger.js";
-import { runCommandOrThrow } from "../core/process.js";
+import type { InstallPlan } from "@/src/types/index.js";
+import type { Logger } from "@/src/core/logger.js";
+import { runCommandOrThrow } from "@/src/core/process.js";
 
 export async function runInstall(
   plan: InstallPlan,

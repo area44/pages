@@ -1,14 +1,19 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import type { ActionInputs, ProjectContext } from "../types/index.js";
-import { PagesError } from "../core/errors.js";
+import type { ActionInputs, ProjectContext } from "@/src/types/index.js";
+import { PagesError } from "@/src/core/errors.js";
 import {
   isSameOrInside,
   resolveSafeRealPath,
   resolveWithinBoundary,
   toPosixPath,
-} from "../core/paths.js";
-import { readPackageJson } from "./workspace.js";
+} from "@/src/core/paths.js";
+import {
+  findNearestWorkspaceRoot,
+  getWorkspacePatterns,
+  isPathInWorkspacePatterns,
+  readPackageJson,
+} from "@/src/detection/workspace.js";
 
 export function resolveProjectContext(
   inputs: Pick<ActionInputs, "workingDirectory">,
@@ -63,13 +68,24 @@ export function resolveProjectContext(
   }
 
   const relWorkingDir = toPosixPath(relative(workspaceRoot, projectDir)) || ".";
-  const isMonorepoPackage = projectDir !== workspaceRoot;
+
+  // Find the nearest workspace root ancestor of projectDir.
+  const nearestWorkspaceRoot = findNearestWorkspaceRoot(projectDir, workspaceRoot);
+  const isMonorepoPackage =
+    nearestWorkspaceRoot !== null &&
+    nearestWorkspaceRoot !== projectDir &&
+    isPathInWorkspacePatterns(
+      projectDir,
+      nearestWorkspaceRoot,
+      getWorkspacePatterns(nearestWorkspaceRoot),
+    );
 
   const packageJsonPathCandidate = join(projectDir, "package.json");
   const packageJson = readPackageJson(packageJsonPathCandidate);
   const packageJsonPath = packageJson !== null ? packageJsonPathCandidate : null;
 
-  const workspaceRootPkgCandidate = join(workspaceRoot, "package.json");
+  const monoRoot = isMonorepoPackage ? nearestWorkspaceRoot : workspaceRoot;
+  const workspaceRootPkgCandidate = join(monoRoot, "package.json");
   const workspaceRootPackageJson = isMonorepoPackage
     ? readPackageJson(workspaceRootPkgCandidate)
     : packageJson;
@@ -90,6 +106,7 @@ export function resolveProjectContext(
     projectDir,
     relativeWorkingDirectory: relWorkingDir,
     isMonorepoPackage,
+    monorepoRoot: isMonorepoPackage ? nearestWorkspaceRoot : null,
     packageJsonPath,
     packageJson,
     workspaceRootPackageJsonPath,

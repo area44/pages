@@ -3,13 +3,12 @@ import type {
   PackageManager,
   PackageManagerDetectionResult,
   ProjectContext,
-} from "../types/index.js";
-import { PagesError } from "../core/errors.js";
+} from "@/src/types/index.js";
+import { PagesError } from "@/src/core/errors.js";
 
 const INSTALL_SHORTHANDS = new Map<string, PackageManager>([
   ["pnpm install", "pnpm"],
   ["npm ci", "npm"],
-  ["yarn install", "yarn"],
   ["bun install", "bun"],
 ]);
 
@@ -17,10 +16,11 @@ export function resolveInstallShorthand(command: string): PackageManager | null 
   return INSTALL_SHORTHANDS.get(command.trim().replace(/\s+/g, " ")) ?? null;
 }
 
-function buildImmutableArgs(
-  pm: PackageManager,
-  yarnGeneration: "classic" | "berry" | null,
-): { executable: string; args: string[]; display: string } {
+function buildImmutableArgs(pm: PackageManager): {
+  executable: string;
+  args: string[];
+  display: string;
+} {
   switch (pm) {
     case "pnpm":
       return {
@@ -33,19 +33,6 @@ function buildImmutableArgs(
         executable: "npm",
         args: ["ci"],
         display: "npm ci",
-      };
-    case "yarn":
-      if (yarnGeneration === "berry") {
-        return {
-          executable: "yarn",
-          args: ["install", "--immutable"],
-          display: "yarn install --immutable",
-        };
-      }
-      return {
-        executable: "yarn",
-        args: ["install", "--frozen-lockfile"],
-        display: "yarn install --frozen-lockfile",
       };
     case "bun":
       return {
@@ -64,7 +51,6 @@ export function resolveInstallPlan(
   const normalized = installCommandInput.trim();
   const cwd = context.projectDir;
 
-  // Custom non-shorthand install command takes precedence over automatic detection.
   if (normalized.toLowerCase() !== "auto") {
     const shorthandPm = resolveInstallShorthand(normalized);
     if (shorthandPm === null) {
@@ -96,7 +82,7 @@ export function resolveInstallPlan(
       });
     }
 
-    const immutable = buildImmutableArgs(shorthandPm, detection.yarnGeneration);
+    const immutable = buildImmutableArgs(shorthandPm);
     return {
       mode: "shorthand",
       packageManager: shorthandPm,
@@ -108,7 +94,6 @@ export function resolveInstallPlan(
     };
   }
 
-  // Auto mode requires a lockfile for immutable installation.
   if (!detection.lockfilePath) {
     throw new PagesError({
       code: "LOCKFILE_MISSING",
@@ -118,7 +103,7 @@ export function resolveInstallPlan(
     });
   }
 
-  const immutable = buildImmutableArgs(detection.packageManager, detection.yarnGeneration);
+  const immutable = buildImmutableArgs(detection.packageManager);
   return {
     mode: "auto",
     packageManager: detection.packageManager,
@@ -128,4 +113,18 @@ export function resolveInstallPlan(
     cwd,
     usesImmutableFlag: true,
   };
+}
+
+export function needsInstall(
+  detection: PackageManagerDetectionResult | null,
+  installCommand: string,
+  hasProjectDependencies: boolean,
+): boolean {
+  if (!detection) {
+    return false;
+  }
+  if (installCommand.toLowerCase() !== "auto") {
+    return true;
+  }
+  return hasProjectDependencies;
 }

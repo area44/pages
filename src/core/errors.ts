@@ -1,4 +1,4 @@
-import type { Stage } from "../types/index.js";
+import type { Stage } from "@/src/types/index.js";
 
 export interface PagesErrorOptions {
   code: string;

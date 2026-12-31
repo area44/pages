@@ -1,0 +1,13 @@
+{
+  "lockfileVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "fixture-node-bun-pm"
+    }
+  },
+  "packages": {
+    "": {
+      "name": "fixture-node-bun-pm"
+    }
+  }
+}
