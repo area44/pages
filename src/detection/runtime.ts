@@ -8,7 +8,7 @@ const MIN_NODE_MAJOR = 26;
 const MIN_BUN_MAJOR = 1;
 
 function parseVersion(version: string): { major: number; minor: number; patch: number } | null {
-  const match = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(version.trim());
+  const match = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?$/.exec(version.trim());
   if (!match) {
     return null;
   }
@@ -112,8 +112,8 @@ function extractEngineVersion(range: string): string | null {
   if (/^\d+(?:\.\d+){0,2}$/.test(trimmed)) {
     return trimmed;
   }
-  // Range: ">=26", ">=26.0.0", "^26", "~26", "26.x"
-  const match = /^(?:>=|>|^|~|\*)?\s*(\d+(?:\.\d+){0,2})/.exec(trimmed);
+  // Range: ">=26", ">=26.0.0", "^26", "~26", "26.x", "26.x.x", "26.0.0-alpha.1"
+  const match = /^(?:>=|>|^|~|\*)?\s*(\d+(?:\.\d+){0,2})(?:\.[xX*]|-\S+|\+\S*)?$/.exec(trimmed);
   if (match) {
     return match[1]!;
   }

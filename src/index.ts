@@ -142,7 +142,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
         ? (runtimeDetection.version ?? process.versions.node)
         : process.versions.node,
     runtime: runtimeDetection.runtime,
-    "runtime-version": runtimeDetection.version ?? process.versions.node,
+    "runtime-version": runtimeDetection.version ?? "",
   };
 
   setOutputs(outputs as unknown as Record<string, string>, env);

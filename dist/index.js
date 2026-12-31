@@ -454,7 +454,7 @@ const DEFAULT_NODE_VERSION = "lts/*";
 const MIN_NODE_MAJOR = 26;
 const MIN_BUN_MAJOR$1 = 1;
 function parseVersion(version) {
-	const match = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(version.trim());
+	const match = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?$/.exec(version.trim());
 	if (!match) return null;
 	return {
 		major: Number.parseInt(match[1], 10),
@@ -527,7 +527,7 @@ function readToolVersions(projectDir) {
 function extractEngineVersion(range) {
 	const trimmed = range.trim();
 	if (/^\d+(?:\.\d+){0,2}$/.test(trimmed)) return trimmed;
-	const match = /^(?:>=|>|^|~|\*)?\s*(\d+(?:\.\d+){0,2})/.exec(trimmed);
+	const match = /^(?:>=|>|^|~|\*)?\s*(\d+(?:\.\d+){0,2})(?:\.[xX*]|-\S+|\+\S*)?$/.exec(trimmed);
 	if (match) return match[1];
 	return null;
 }
@@ -744,7 +744,8 @@ function detectPackageManager(context, explicitInput) {
 		});
 	}
 	const declaredPm = projectPm ?? rootPm;
-	const lockfiles = findLockfiles(context.projectDir, context.workspaceRoot);
+	const lockfileRoot = context.isMonorepoPackage ? context.workspaceRoot : context.projectDir;
+	const lockfiles = findLockfiles(context.projectDir, lockfileRoot);
 	const lockfilePms = [...new Set(lockfiles.map((l) => l.packageManager))];
 	const lockfileSummary = lockfiles.map((l) => `${l.fileName} (${l.location})`).join(", ");
 	const buildResult = (pm, version, source, warning) => {
@@ -1763,7 +1764,7 @@ async function main(env = process.env) {
 		"package-manager": pmDetection?.packageManager ?? "",
 		"node-version": runtimeDetection.runtime === "node" ? runtimeDetection.version ?? process.versions.node : process.versions.node,
 		runtime: runtimeDetection.runtime,
-		"runtime-version": runtimeDetection.version ?? process.versions.node
+		"runtime-version": runtimeDetection.version ?? ""
 	}, env);
 }
 if ((() => {

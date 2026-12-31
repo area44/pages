@@ -98,24 +98,26 @@ No `page_url`, deployment ID, or artifact ID output.
 
 ### Runtime detection priority
 
-1. `.nvmrc` in project directory
-2. `.node-version` in project directory
-3. `.tool-versions` (nodejs key) in project directory
-4. `volta.node` in `package.json`
-5. `engines.node` in `package.json` (exact version only)
-6. Explicit `node-version` input
-7. Default: `lts/*` (Node.js)
+1. Explicit `runtime` input (`node` or `bun`)
+2. Explicit `node-version` input (when `runtime` is `auto`)
+3. `devEngines.runtime` in project or workspace root `package.json`
+4. `.nvmrc` (project directory, then workspace root for monorepos)
+5. `.node-version` (project directory, then workspace root for monorepos)
+6. `.tool-versions` `nodejs` key (project directory, then workspace root for monorepos)
+7. `volta.node` in project or workspace root `package.json`
+8. `engines.node` in project or workspace root `package.json` (exact version or semver range; minimum major is extracted)
+9. Default: `lts/*` (Node.js)
 
-Accepted Node.js version selectors: `26`, `26.0`, `26.0.0` (optional `v` prefix), and LTS
-selectors such as `lts/*`. Bun versions: `1`, `1.0.0`, etc.
+Accepted Node.js version selectors: `26`, `26.0`, `26.0.0` (optional `v` prefix), semver ranges such as `>=26`, and LTS selectors such as `lts/*`. Bun versions: `1`, `1.0.0`, etc.
 
-Minimum: Node.js 26, Bun 1.x. LTS selectors are accepted as-is because no numeric major
-floor can be applied to them.
+Minimum: Node.js 26, Bun 1.x. LTS selectors are accepted as-is because no numeric major floor can be applied to them.
+
+If multiple runtime sources declare different major versions, the action fails with `RUNTIME_VERSION_CONFLICT` unless an explicit `node-version` input is provided.
 
 ### Package manager detection priority
 
 1. `packageManager` field in relevant `package.json`/workspace root
-2. Lockfile evidence
+2. Lockfile evidence (only within project directory for independent projects; project + workspace root for monorepo members)
 3. Explicit `package-manager` input
 
 Recognized lockfiles:
@@ -131,6 +133,7 @@ Minimum versions: pnpm 12+, Bun 1.x.
 - `packageManager` field vs lockfile mismatch → error unless explicitly overridden.
 - Multiple lockfiles → error.
 - Invalid runtime version → error.
+- Conflicting runtime versions across sources → error unless explicit `node-version` input is provided.
 - Workspace with multiple package managers → error.
 - Missing lockfile under auto → error.
 - Missing runtime version → error.
