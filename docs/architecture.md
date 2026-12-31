@@ -26,8 +26,8 @@ flowchart TD
     subgraph Detect
     D1[Parse and validate inputs]
     D2[Resolve project/monorepo context]
-    D3[Detect runtime: Node.js 26+ or Bun 1.x]
-    D4[Detect package manager: pnpm 12+, npm, bun]
+    D3[Detect runtime: Node.js (LTS/* default) or Bun]
+    D4[Detect package manager: pnpm, npm, bun]
     D5[Resolve cache key outputs]
     D6[Emit detection outputs]
     end
@@ -109,7 +109,7 @@ tests/
 - `core/paths`: Path containment, symlink safety, null-byte rejection.
 - `detection/project`: Resolve `working-directory` inside workspace; reject traversal and symlink escape.
 - `detection/runtime`: Detect runtime and version from `.nvmrc`, `.node-version`, `.tool-versions`, `volta.node`, `engines.node`, explicit input, or default fallback.
-- `detection/package-manager`: Deterministic detection (metadata → lockfile → explicit). Rejects conflicts and ambiguity. pnpm 12+, Bun 1.x enforced.
+- `detection/package-manager`: Deterministic detection (metadata → lockfile → explicit). Rejects conflicts and ambiguity.
 - `detection/workspace`: Read `package.json`, discover lockfiles, detect workspace markers.
 - `detection/framework`: Identify candidate framework adapters by confidence.
 - `setup/runtime`: Resolve which runtimes (Node.js, Bun) need setup based on detection result.

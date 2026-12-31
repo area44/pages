@@ -190,14 +190,13 @@ export function detectRuntime(
   }
 
   // Check for conflicts across all sources.
-  // Only compare sources with a non-null version and the same runtime.
-  const versionedSources = sources.filter((s) => s.version !== null);
-  if (versionedSources.length > 1) {
-    // Check runtime type conflicts (node vs bun).
-    const runtimes = [...new Set(versionedSources.map((s) => s.runtime))];
+  // Runtime type conflicts (node vs bun) are checked across ALL sources,
+  // including those without an explicit version (e.g. devEngines.runtime = "bun").
+  if (sources.length > 1) {
+    const runtimes = [...new Set(sources.map((s) => s.runtime))];
     if (runtimes.length > 1) {
-      const details = versionedSources
-        .map((s) => `${s.file}: ${s.runtime}@${s.version}`)
+      const details = sources
+        .map((s) => `${s.file}: ${s.runtime}${s.version ? `@${s.version}` : ""}`)
         .join(", ");
       throw new PagesError({
         code: "RUNTIME_CONFLICT",
@@ -207,8 +206,24 @@ export function detectRuntime(
           "Align runtime declarations across .nvmrc, .node-version, .tool-versions, volta.node, engines.node, and devEngines.runtime, or set the runtime input explicitly.",
       });
     }
-    // Check major version conflicts within the same runtime.
-    const majors = versionedSources.map((s) => parseVersion(s.version!)!.major);
+  }
+
+  // Major version conflicts are only meaningful among sources that declare a version.
+  const versionedSources = sources.filter((s) => s.version !== null);
+  if (versionedSources.length > 1) {
+    const majors: number[] = [];
+    for (const s of versionedSources) {
+      const parsed = parseVersion(s.version!);
+      if (!parsed) {
+        throw new PagesError({
+          code: "INVALID_NODE_VERSION",
+          stage: "runtime",
+          message: `Invalid runtime version "${s.version}" in ${s.file}.`,
+          remediation: "Specify a valid version (e.g. 26, 26.0.0, or lts/*).",
+        });
+      }
+      majors.push(parsed.major);
+    }
     const uniqueMajors = [...new Set(majors)];
     if (uniqueMajors.length > 1) {
       const details = versionedSources.map((s) => `${s.file}: ${s.version}`).join(", ");

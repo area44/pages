@@ -57,7 +57,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
       message:
         "pnpm was detected but no version was declared. pnpm/setup requires an explicit version.",
       remediation:
-        'Add a packageManager field (e.g. "pnpm@12.0.0") or devEngines.packageManager to package.json, or set the package-manager input explicitly.',
+        'Declare pnpm with a version via the packageManager field (e.g. "pnpm@10.0.0") or devEngines.packageManager in package.json. pnpm/setup has no default version.',
     });
   }
 

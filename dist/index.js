@@ -672,15 +672,27 @@ function detectRuntime(context, explicitRuntime = "auto", explicitNodeVersion = 
 			runtime: "node"
 		});
 	}
-	const versionedSources = sources.filter((s) => s.version !== null);
-	if (versionedSources.length > 1) {
-		if ([...new Set(versionedSources.map((s) => s.runtime))].length > 1) throw new PagesError({
+	if (sources.length > 1) {
+		if ([...new Set(sources.map((s) => s.runtime))].length > 1) throw new PagesError({
 			code: "RUNTIME_CONFLICT",
 			stage: "runtime",
-			message: `Conflicting runtime types detected: ${versionedSources.map((s) => `${s.file}: ${s.runtime}@${s.version}`).join(", ")}.`,
+			message: `Conflicting runtime types detected: ${sources.map((s) => `${s.file}: ${s.runtime}${s.version ? `@${s.version}` : ""}`).join(", ")}.`,
 			remediation: "Align runtime declarations across .nvmrc, .node-version, .tool-versions, volta.node, engines.node, and devEngines.runtime, or set the runtime input explicitly."
 		});
-		const majors = versionedSources.map((s) => parseVersion(s.version).major);
+	}
+	const versionedSources = sources.filter((s) => s.version !== null);
+	if (versionedSources.length > 1) {
+		const majors = [];
+		for (const s of versionedSources) {
+			const parsed = parseVersion(s.version);
+			if (!parsed) throw new PagesError({
+				code: "INVALID_NODE_VERSION",
+				stage: "runtime",
+				message: `Invalid runtime version "${s.version}" in ${s.file}.`,
+				remediation: "Specify a valid version (e.g. 26, 26.0.0, or lts/*)."
+			});
+			majors.push(parsed.major);
+		}
 		if ([...new Set(majors)].length > 1) throw new PagesError({
 			code: "RUNTIME_VERSION_CONFLICT",
 			stage: "runtime",
@@ -3529,7 +3541,7 @@ async function main(env = process.env) {
 		code: "PNPM_VERSION_MISSING",
 		stage: "package-manager",
 		message: "pnpm was detected but no version was declared. pnpm/setup requires an explicit version.",
-		remediation: "Add a packageManager field (e.g. \"pnpm@12.0.0\") or devEngines.packageManager to package.json, or set the package-manager input explicitly."
+		remediation: "Declare pnpm with a version via the packageManager field (e.g. \"pnpm@10.0.0\") or devEngines.packageManager in package.json. pnpm/setup has no default version."
 	});
 	if (runtimeDetection.runtime === "bun" && pmDetection?.packageManager !== "bun" && pmDetection !== null) logger.warn(`Runtime is Bun but package manager is ${pmDetection.packageManager}. Bun will be used as runtime only.`);
 	if (pmDetection?.warning) logger.warn(pmDetection.warning);

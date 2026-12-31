@@ -26,7 +26,7 @@ The project may understand Project Pages and User/Organization Pages base-path c
 - Auto-detect package manager from `packageManager` field, lockfile, or workspace config.
 - Fail-closed on conflicts: mismatched packageManager vs lockfile, multiple lockfiles, invalid runtime, missing lockfile, missing runtime.
 - Independent Node.js and Bun runtime setup regardless of package manager.
-- pnpm 12+, Bun 1.x, npm supported.
+- pnpm, Bun, npm supported.
 - Explicit overrides for non-standard projects.
 - Support monorepos via `working-directory`.
 - Safe, deterministic dependency installation where lockfiles permit.
@@ -85,7 +85,7 @@ No `page_url`, deployment ID, or artifact ID output.
 
 - `src/detection/project.ts` — project context and working-directory resolution
 - `src/detection/runtime.ts` — runtime detection (`.nvmrc`, `.node-version`, `.tool-versions`, `volta.node`, `engines.node`)
-- `src/detection/package-manager.ts` — package manager detection (pnpm 12+, Bun 1.x, npm)
+- `src/detection/package-manager.ts` — package manager detection (pnpm, Bun, npm)
 - `src/detection/workspace.ts` — workspace and lockfile discovery
 - `src/setup/runtime.ts` — runtime setup plan resolution
 - `src/setup/package-manager.ts` — package manager setup plan resolution
@@ -110,8 +110,6 @@ No `page_url`, deployment ID, or artifact ID output.
 
 Accepted Node.js version selectors: `26`, `26.0`, `26.0.0` (optional `v` prefix), and LTS selectors such as `lts/*`. Bun versions: `1`, `1.0.0`, etc.
 
-Minimum: Node.js 26, Bun 1.x. LTS selectors are accepted as-is because no numeric major floor can be applied to them.
-
 The detect step emits separate `node-version` (when runtime is `node`) and `bun-version` (when runtime is `bun`) outputs, plus a `needs-node` flag indicating whether the Node.js setup step should run. This prevents unnecessary Node.js setup for static projects or Bun-only projects.
 
 If multiple runtime sources declare different major versions, the action fails with `RUNTIME_VERSION_CONFLICT` unless an explicit `node-version` input is provided.
@@ -129,8 +127,6 @@ Recognized lockfiles:
 - pnpm: `pnpm-lock.yaml`
 - npm: `package-lock.json`
 - Bun: `bun.lock`
-
-Minimum versions: pnpm 12+, Bun 1.x.
 
 ### Fail-closed validation
 
@@ -240,7 +236,7 @@ Neither variable is auto-generated or inferred. Missing values are treated as un
 
 ## 14. CI
 
-- Node 26, pnpm 12+, Bun 1.x.
+- Node.js (LTS/* default), pnpm, Bun.
 - TypeScript type checking.
 - Oxlint.
 - Oxfmt check.
@@ -255,7 +251,7 @@ Neither variable is auto-generated or inferred. Missing values are treated as un
 
 - One action invocation can build a conventional Vite project with sensible defaults.
 - Build-only mode is the only mode.
-- pnpm 12+, npm, Bun 1.x are supported.
+- pnpm, npm, Bun are supported.
 - Static projects work without unnecessary runtime setup.
 - Monorepo working directory is supported.
 - Ambiguous/conflicting detection fails clearly.
