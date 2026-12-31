@@ -11,7 +11,10 @@ export function resolveRuntimeSetupPlan(
   runtime: RuntimeDetectionResult,
   packageManager: string | null,
 ): RuntimeSetupPlan {
-  const setupNode = runtime.runtime === "node" || packageManager !== "bun";
+  // Match action orchestration: Node is needed for Node runtime or when an npm package manager is used.
+  // Bun runtime must not pull Node in when there is no package manager / build need.
+  const setupNode =
+    packageManager !== null && (runtime.runtime === "node" || packageManager === "npm");
   const setupBun = runtime.runtime === "bun" || packageManager === "bun";
 
   return {

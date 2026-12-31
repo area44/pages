@@ -1,0 +1,12 @@
+{
+  "name": "fixture-bun-npm",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devEngines": {
+    "runtime": { "name": "bun", "version": "1.2.3" }
+  }
+}

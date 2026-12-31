@@ -276,3 +276,27 @@ describe("detectRuntime", () => {
     expect(result.version).toBeNull();
   });
 });
+it("does not fail when multiple sources include lts/* and a numeric version", () => {
+  const ws = makeTempDir();
+  writeVersionFile(ws, ".nvmrc", "lts/*");
+  const ctx = makeContext(ws, null, { name: "site", engines: { node: "26" } });
+  const result = detectRuntime(ctx);
+  expect(result).toEqual({
+    runtime: "node",
+    version: "lts/*",
+    source: "nvmrc",
+    configFile: ".nvmrc",
+  });
+});
+
+it("does not fail when lts/* appears alongside another non-comparable lts selector", () => {
+  const ws = makeTempDir();
+  writeVersionFile(ws, ".nvmrc", "lts/*");
+  const ctx = makeContext(ws, null, {
+    name: "site",
+    devEngines: { runtime: { name: "node", version: "lts/*" } },
+  });
+  const result = detectRuntime(ctx);
+  expect(result.version).toBe("lts/*");
+  expect(result.source).toBe("devEngines");
+});

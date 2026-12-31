@@ -13,6 +13,7 @@ import { buildCacheKeys } from "@/src/pages/cache.js";
 import { resolveInstallPlan } from "@/src/installation/dependencies.js";
 import { runInstall } from "@/src/install/installer.js";
 import { resolveBuildPlan, runBuild } from "@/src/build/command.js";
+import { resolveRuntimeSetupPlan } from "@/src/setup/runtime.js";
 import {
   resolveExpectedOutputDir,
   validateOutputDirectory,
@@ -85,33 +86,42 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
         Boolean(pmDetection.lockfilePath)
       : false;
 
-    const needsNode =
-      pmDetection !== null &&
-      (runtimeDetection.runtime === "node" || pmDetection.packageManager === "npm");
+    const setupPlan = resolveRuntimeSetupPlan(
+      runtimeDetection,
+      pmDetection?.packageManager ?? null,
+    );
+    const needsNode = setupPlan.setupNode;
 
     const cacheOutputs: Record<string, string> = {};
     if (needsInstall && pmDetection && pmDetection.lockfilePath) {
+      // Cache key should reflect the runtime that actually runs package-manager/build commands.
+      const cacheRuntimeVersion =
+        runtimeDetection.runtime === "node"
+          ? (runtimeDetection.version ?? process.versions.node)
+          : (runtimeDetection.version ?? "bun");
       const keys = buildCacheKeys(
         pmDetection.packageManager,
         pmDetection.lockfilePath,
-        runtimeDetection.runtime === "node"
-          ? (runtimeDetection.version ?? process.versions.node)
-          : process.versions.node,
+        cacheRuntimeVersion,
       );
       cacheOutputs["cache-key"] = keys.key;
       cacheOutputs["cache-restore-keys"] = keys.restoreKeys.join("\n");
     }
 
+    const nodeVersionForSetup = needsNode
+      ? runtimeDetection.runtime === "node"
+        ? (runtimeDetection.version ?? "lts/*")
+        : inputs.nodeVersion && inputs.nodeVersion !== "auto"
+          ? inputs.nodeVersion
+          : "lts/*"
+      : "";
+
     setOutputs(
       {
         runtime: runtimeDetection.runtime,
         "runtime-version": runtimeDetection.version ?? "",
-        "node-version":
-          runtimeDetection.runtime === "node"
-            ? (runtimeDetection.version ?? "")
-            : needsNode
-              ? "lts/*"
-              : "",
+        // Only expose a Node version when Node is actually going to be set up/used.
+        "node-version": nodeVersionForSetup,
         "bun-version": runtimeDetection.runtime === "bun" ? (runtimeDetection.version ?? "") : "",
         "package-manager": pmDetection?.packageManager ?? "",
         "package-manager-version": pmDetection?.version ?? "",
@@ -159,13 +169,17 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
     `Validated static output "${validation.relativeToWorkspace}" (${validation.fileCount} files).`,
   );
 
+  const setupPlan = resolveRuntimeSetupPlan(runtimeDetection, pmDetection?.packageManager ?? null);
+  const nodeVersionOutput = setupPlan.setupNode
+    ? runtimeDetection.runtime === "node"
+      ? (runtimeDetection.version ?? process.versions.node)
+      : process.versions.node
+    : "";
+
   const outputs: ActionOutputs = {
     "output-dir": validation.relativeToWorkspace,
     "package-manager": pmDetection?.packageManager ?? "",
-    "node-version":
-      runtimeDetection.runtime === "node"
-        ? (runtimeDetection.version ?? process.versions.node)
-        : process.versions.node,
+    "node-version": nodeVersionOutput,
     runtime: runtimeDetection.runtime,
     "runtime-version": runtimeDetection.version ?? "",
   };

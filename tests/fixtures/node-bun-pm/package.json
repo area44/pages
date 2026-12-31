@@ -1,0 +1,13 @@
+{
+  "name": "fixture-node-bun-pm",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.2.3",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "build": "node build.mjs"
+  }
+}

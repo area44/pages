@@ -208,17 +208,22 @@ export function detectRuntime(
     }
   }
 
-  // Major version conflicts are only meaningful among sources that declare a version.
+  // Major version conflicts are only meaningful among sources that declare a comparable version.
+  // LTS selectors like lts/* are valid but non-comparable; they must not be treated as parse errors.
   const versionedSources = sources.filter((s) => s.version !== null);
   if (versionedSources.length > 1) {
     const majors: number[] = [];
     for (const s of versionedSources) {
-      const parsed = parseVersion(s.version!);
+      const version = s.version!;
+      const parsed = parseVersion(version);
       if (!parsed) {
+        if (version === "lts/*" || version === "lts") {
+          continue;
+        }
         throw new PagesError({
           code: "INVALID_NODE_VERSION",
           stage: "runtime",
-          message: `Invalid runtime version "${s.version}" in ${s.file}.`,
+          message: `Invalid runtime version "${version}" in ${s.file}.`,
           remediation: "Specify a valid version (e.g. 26, 26.0.0, or lts/*).",
         });
       }

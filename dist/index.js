@@ -684,13 +684,17 @@ function detectRuntime(context, explicitRuntime = "auto", explicitNodeVersion = 
 	if (versionedSources.length > 1) {
 		const majors = [];
 		for (const s of versionedSources) {
-			const parsed = parseVersion(s.version);
-			if (!parsed) throw new PagesError({
-				code: "INVALID_NODE_VERSION",
-				stage: "runtime",
-				message: `Invalid runtime version "${s.version}" in ${s.file}.`,
-				remediation: "Specify a valid version (e.g. 26, 26.0.0, or lts/*)."
-			});
+			const version = s.version;
+			const parsed = parseVersion(version);
+			if (!parsed) {
+				if (version === "lts/*" || version === "lts") continue;
+				throw new PagesError({
+					code: "INVALID_NODE_VERSION",
+					stage: "runtime",
+					message: `Invalid runtime version "${version}" in ${s.file}.`,
+					remediation: "Specify a valid version (e.g. 26, 26.0.0, or lts/*)."
+				});
+			}
 			majors.push(parsed.major);
 		}
 		if ([...new Set(majors)].length > 1) throw new PagesError({
@@ -3381,6 +3385,17 @@ async function runBuild(plan, logger, env = process.env) {
 		logger.endGroup();
 	}
 }
+// src/setup/runtime.ts
+function resolveRuntimeSetupPlan(runtime, packageManager) {
+	const setupNode = packageManager !== null && (runtime.runtime === "node" || packageManager === "npm");
+	const setupBun = runtime.runtime === "bun" || packageManager === "bun";
+	return {
+		setupNode,
+		nodeVersion: runtime.version,
+		setupBun,
+		bunVersion: runtime.runtime === "bun" ? runtime.version : null
+	};
+}
 // src/pages/output-validation.ts
 function resolveExpectedOutputDir(outputDirInput, buildPlan) {
 	const normalized = outputDirInput.trim();
@@ -3548,17 +3563,19 @@ async function main(env = process.env) {
 	const pagesEnv = readPagesEnv(env);
 	if (phase === "detect") {
 		const needsInstall = pmDetection ? inputs.installCommand.toLowerCase() !== "auto" || hasProjectDependencies(context) || Boolean(pmDetection.lockfilePath) : false;
-		const needsNode = pmDetection !== null && (runtimeDetection.runtime === "node" || pmDetection.packageManager === "npm");
+		const needsNode = resolveRuntimeSetupPlan(runtimeDetection, pmDetection?.packageManager ?? null).setupNode;
 		const cacheOutputs = {};
 		if (needsInstall && pmDetection && pmDetection.lockfilePath) {
-			const keys = buildCacheKeys(pmDetection.packageManager, pmDetection.lockfilePath, runtimeDetection.runtime === "node" ? runtimeDetection.version ?? process.versions.node : process.versions.node);
+			const cacheRuntimeVersion = runtimeDetection.runtime === "node" ? runtimeDetection.version ?? process.versions.node : runtimeDetection.version ?? "bun";
+			const keys = buildCacheKeys(pmDetection.packageManager, pmDetection.lockfilePath, cacheRuntimeVersion);
 			cacheOutputs["cache-key"] = keys.key;
 			cacheOutputs["cache-restore-keys"] = keys.restoreKeys.join("\n");
 		}
+		const nodeVersionForSetup = needsNode ? runtimeDetection.runtime === "node" ? runtimeDetection.version ?? "lts/*" : inputs.nodeVersion && inputs.nodeVersion !== "auto" ? inputs.nodeVersion : "lts/*" : "";
 		setOutputs({
 			runtime: runtimeDetection.runtime,
 			"runtime-version": runtimeDetection.version ?? "",
-			"node-version": runtimeDetection.runtime === "node" ? runtimeDetection.version ?? "" : needsNode ? "lts/*" : "",
+			"node-version": nodeVersionForSetup,
 			"bun-version": runtimeDetection.runtime === "bun" ? runtimeDetection.version ?? "" : "",
 			"package-manager": pmDetection?.packageManager ?? "",
 			"package-manager-version": pmDetection?.version ?? "",
@@ -3579,10 +3596,11 @@ async function main(env = process.env) {
 	const validation = validateOutputDirectory(context, resolveExpectedOutputDir(inputs.outputDir, buildPlan));
 	for (const warning of validation.warnings) logger.warn(warning);
 	logger.info(`Validated static output "${validation.relativeToWorkspace}" (${validation.fileCount} files).`);
+	const nodeVersionOutput = resolveRuntimeSetupPlan(runtimeDetection, pmDetection?.packageManager ?? null).setupNode ? runtimeDetection.runtime === "node" ? runtimeDetection.version ?? process.versions.node : process.versions.node : "";
 	setOutputs({
 		"output-dir": validation.relativeToWorkspace,
 		"package-manager": pmDetection?.packageManager ?? "",
-		"node-version": runtimeDetection.runtime === "node" ? runtimeDetection.version ?? process.versions.node : process.versions.node,
+		"node-version": nodeVersionOutput,
 		runtime: runtimeDetection.runtime,
 		"runtime-version": runtimeDetection.version ?? ""
 	}, env);

@@ -104,6 +104,36 @@ jobs:
           PAGES_BASE: "/bun-demo/"
           PAGES_URL: "https://area44.github.io"
 
+      - name: Build Bun runtime, npm package manager fixture
+        id: bun-npm-build
+        uses: ./
+        with:
+          working-directory: tests/fixtures/bun-npm
+          output-dir: dist
+        env:
+          PAGES_BASE: "/bun-npm-demo/"
+          PAGES_URL: "https://area44.github.io"
+
+      - name: Build Bun runtime, pnpm package manager fixture
+        id: bun-pnpm-build
+        uses: ./
+        with:
+          working-directory: tests/fixtures/bun-pnpm
+          output-dir: dist
+        env:
+          PAGES_BASE: "/bun-pnpm-demo/"
+          PAGES_URL: "https://area44.github.io"
+
+      - name: Build Node runtime, Bun package manager fixture
+        id: node-bunpm-build
+        uses: ./
+        with:
+          working-directory: tests/fixtures/node-bun-pm
+          output-dir: dist
+        env:
+          PAGES_BASE: "/node-bunpm-demo/"
+          PAGES_URL: "https://area44.github.io"
+
       - name: Assert conflicting config fails
         id: conflict-build
         uses: ./
@@ -149,23 +179,77 @@ jobs:
         if: steps.missing-config-build.outcome == 'success'
         run: echo "missing-config should have failed" && exit 1
 
-      - name: Assert action outputs
+      - name: Assert action outputs and runtime versions
         shell: bash
         env:
           STATIC_OUT: ${{ steps.static-build.outputs.output-dir }}
           VITE_OUT: ${{ steps.vite-build.outputs.output-dir }}
+          VITE_NODE_VERSION: ${{ steps.vite-build.outputs.node-version }}
+          VITE_RUNTIME: ${{ steps.vite-build.outputs.runtime }}
           PNPM_OUT: ${{ steps.node-pnpm-build.outputs.output-dir }}
           PNPM_PM: ${{ steps.node-pnpm-build.outputs.package-manager }}
+          PNPM_NODE_VERSION: ${{ steps.node-pnpm-build.outputs.node-version }}
+          PNPM_RUNTIME: ${{ steps.node-pnpm-build.outputs.runtime }}
           MONO_OUT: ${{ steps.monorepo-build.outputs.output-dir }}
           MONO_PM: ${{ steps.monorepo-build.outputs.package-manager }}
           BUN_OUT: ${{ steps.bun-build.outputs.output-dir }}
           BUN_PM: ${{ steps.bun-build.outputs.package-manager }}
+          BUN_RUNTIME: ${{ steps.bun-build.outputs.runtime }}
+          BUN_RUNTIME_VERSION: ${{ steps.bun-build.outputs.runtime-version }}
+          BUN_NODE_VERSION: ${{ steps.bun-build.outputs.node-version }}
+          BUN_NPM_OUT: ${{ steps.bun-npm-build.outputs.output-dir }}
+          BUN_NPM_PM: ${{ steps.bun-npm-build.outputs.package-manager }}
+          BUN_NPM_RUNTIME: ${{ steps.bun-npm-build.outputs.runtime }}
+          BUN_NPM_NODE_VERSION: ${{ steps.bun-npm-build.outputs.node-version }}
+          BUN_PNPM_OUT: ${{ steps.bun-pnpm-build.outputs.output-dir }}
+          BUN_PNPM_PM: ${{ steps.bun-pnpm-build.outputs.package-manager }}
+          BUN_PNPM_RUNTIME: ${{ steps.bun-pnpm-build.outputs.runtime }}
+          BUN_PNPM_NODE_VERSION: ${{ steps.bun-pnpm-build.outputs.node-version }}
+          NODE_BUNPM_OUT: ${{ steps.node-bunpm-build.outputs.output-dir }}
+          NODE_BUNPM_PM: ${{ steps.node-bunpm-build.outputs.package-manager }}
+          NODE_BUNPM_RUNTIME: ${{ steps.node-bunpm-build.outputs.runtime }}
+          NODE_BUNPM_NODE_VERSION: ${{ steps.node-bunpm-build.outputs.node-version }}
         run: |
+          set -euxo pipefail
           test "$STATIC_OUT" = "tests/fixtures/static-site/public"
+
           test "$VITE_OUT" = "tests/fixtures/vite-npm/dist"
+          test "$VITE_RUNTIME" = "node"
+          test -n "$VITE_NODE_VERSION"
+          node --version | grep -F "v22.14.0"
+          npm --version
+
           test "$PNPM_OUT" = "tests/fixtures/node-pnpm/dist"
           test "$PNPM_PM" = "pnpm"
+          test "$PNPM_RUNTIME" = "node"
+          test -n "$PNPM_NODE_VERSION"
+          pnpm --version
+
           test "$MONO_OUT" = "tests/fixtures/monorepo-pnpm/apps/web/dist"
           test "$MONO_PM" = "pnpm"
+
           test "$BUN_OUT" = "tests/fixtures/bun-app/dist"
           test "$BUN_PM" = "bun"
+          test "$BUN_RUNTIME" = "bun"
+          test "$BUN_RUNTIME_VERSION" = "1.1.0"
+          # Bun runtime must not report Bun's Node-compat version as the action's Node version.
+          test -z "$BUN_NODE_VERSION"
+          bun --version
+
+          test "$BUN_NPM_OUT" = "tests/fixtures/bun-npm/dist"
+          test "$BUN_NPM_PM" = "npm"
+          test "$BUN_NPM_RUNTIME" = "bun"
+          # Bun runtime + npm needs Node for npm, so node-version should be reported.
+          test -n "$BUN_NPM_NODE_VERSION"
+
+          test "$BUN_PNPM_OUT" = "tests/fixtures/bun-pnpm/dist"
+          test "$BUN_PNPM_PM" = "pnpm"
+          test "$BUN_PNPM_RUNTIME" = "bun"
+          # Bun runtime + pnpm does not require Node setup by this action.
+          test -z "$BUN_PNPM_NODE_VERSION"
+
+          test "$NODE_BUNPM_OUT" = "tests/fixtures/node-bun-pm/dist"
+          test "$NODE_BUNPM_PM" = "bun"
+          test "$NODE_BUNPM_RUNTIME" = "node"
+          test -n "$NODE_BUNPM_NODE_VERSION"
+          node --version | grep -E "^v22\."
